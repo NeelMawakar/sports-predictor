@@ -1,0 +1,58 @@
+# Architecture
+
+```
+open datasets -> predictor/ (Python, TensorFlow) -> data/predictor.db (SQLite) -> server/ (Node.js) -> web/ (React)
+```
+
+Python does all the computing and writes one SQLite file. The server only reads it. The web app only talks to the server.
+
+## Rules
+
+1. **No leakage.** A game's features use only games from earlier dates. Games on the same date never inform each other.
+2. **Splits follow time.** Per league, the two most recent completed seasons plus the current one are the test split, the season before them is validation, and everything older is training. Choices such as Elo settings, network size and temperature use training and validation only.
+3. **Report what was measured.** Metrics come from the test split and sit next to two baselines: Elo alone, and the training split's base rates ("home"). No accuracy figure is written by hand.
+4. **No betting odds.** They aren't covered by the datasets' open licenses.
+
+## Python (`predictor/`)
+
+| Module | Interface |
+|---|---|
+| `leagues.py` | `LEAGUES: dict[str, League]` |
+| `sources.py` | `download(raw_dir: Path, leagues: list[str], refresh: bool = False) -> None` |
+| `ingest.py` | `load_games(raw_dir: Path, league_id: str) -> tuple[DataFrame, DataFrame]` returns (teams, games) with exactly the columns of those tables in `schema.sql`, sorted by date then id |
+| `elo.py` | `run_elo(games, has_draws, params) -> EloResult` with pre-game ratings per game and post-game ratings per team |
+| `features.py` | `build_features(games, has_draws) -> DataFrame` with one row per game, indexed by game id |
+| `split.py` | `assign_splits(games) -> Series` of `train`, `validation`, `test` or `upcoming`, indexed by game id |
+| `model.py` | `train(...)` and `predict(...)`, a small Keras network per league with a softmax over home/away or home/draw/away |
+| `evaluate.py` | `score(probs, outcomes) -> dict` with accuracy, log_loss and brier, plus `calibration(...)` |
+| `store.py` | `write_database(path, ...)`, which builds a new file from `schema.sql` and swaps it into place |
+| `__main__.py` | `predictor download`, `predictor build [--league nba ...]`, `predictor report` |
+
+`date` is a `YYYY-MM-DD` string in DataFrames too. Scores are nullable `Int64`. `neutral_site` is a bool.
+
+## API (`server/`, port 4000)
+
+JSON with camelCase keys. Errors are `{"error": "message"}` with a 4xx or 5xx status. The database path comes from `DATABASE_PATH`, default `../data/predictor.db`.
+
+```ts
+type Team = { id: string; name: string; abbreviation: string };
+type Probabilities = { home: number; draw: number; away: number };
+type Game = {
+  id: string; leagueId: string; season: number; seasonType: "regular" | "postseason";
+  date: string; neutralSite: boolean; status: "final" | "scheduled";
+  home: Team; away: Team; homeScore: number | null; awayScore: number | null;
+  prediction: Probabilities | null;
+};
+type Metrics = { model: "neural" | "elo" | "home"; games: number; accuracy: number; logLoss: number; brier: number };
+type League = { id: string; name: string; sport: string; hasDraws: boolean; games: number; metrics: Metrics[] };
+type CalibrationBucket = { low: number; high: number; meanPredicted: number; observed: number; games: number };
+```
+
+| Endpoint | Response |
+|---|---|
+| `GET /api/health` | `{ status: "ok", builtAt: string }`, or 503 when the database is missing |
+| `GET /api/leagues` | `{ leagues: League[] }` |
+| `GET /api/leagues/:id/games?view=upcoming\|recent&limit=20&offset=0` | `{ games: Game[], total: number }`. Upcoming is soonest first, from today on. Recent is final games with a test prediction, newest first. `limit` is 1-100. |
+| `GET /api/leagues/:id/teams` | `{ teams: (Team & { elo: number; lastPlayed: string })[] }` for teams that played in the latest season, highest Elo first |
+| `GET /api/leagues/:id/performance` | `{ testFrom: string, metrics: Metrics[], calibration: CalibrationBucket[] }` |
+| `GET /api/teams/:id` | `{ team: Team & { leagueId: string; elo: number }, history: { date: string; elo: number }[], games: Game[] }` with the last 2 years of ratings and last 10 final games |
