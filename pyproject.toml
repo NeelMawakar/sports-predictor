@@ -25,6 +25,9 @@ predictor = "predictor.__main__:main"
 [tool.setuptools.packages.find]
 include = ["predictor*"]
 
+[tool.setuptools.package-data]
+predictor = ["schema.sql"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
