@@ -1,0 +1,137 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import type { PerformanceResponse, TeamResponse } from "./api/types";
+import { makeGame, renderApp, stubApi, type Reply } from "./test/helpers";
+
+const upcoming = () => screen.findByRole("region", { name: "Upcoming games" });
+const recent = () => screen.findByRole("region", { name: "Recent results" });
+
+/** Answers the games endpoint for one view and leaves the rest to the defaults. */
+const gamesFor = (view: string, reply: (url: URL) => Reply) => (url: URL) =>
+  url.searchParams.get("view") === view ? reply(url) : undefined;
+
+describe("games", () => {
+  it("opens the first league and shows upcoming win chances without a draw", async () => {
+    stubApi(gamesFor("upcoming", () => ({ body: { games: [makeGame()], total: 1 } })));
+    const router = renderApp("/");
+    const game = await within(await upcoming()).findByRole("listitem");
+    expect(router.state.location.pathname).toBe("/nba");
+    expect(game).toHaveTextContent("Home Town win chance 63%");
+    expect(game).toHaveTextContent("Away City win chance 37%");
+    expect(screen.queryByText(/draw/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Monday, January 5, 2026" })).toBeVisible();
+  });
+
+  it("shows the draw in leagues that have them", async () => {
+    const game = makeGame({ leagueId: "epl", prediction: { home: 0.446, draw: 0.277, away: 0.277 } });
+    stubApi(gamesFor("upcoming", () => ({ body: { games: [game], total: 1 } })));
+    renderApp("/epl");
+    expect(await within(await upcoming()).findByRole("listitem")).toHaveTextContent(/44%.*Draw 28%.*28%/);
+  });
+
+  it("shows the score, the pick and whether it was right", async () => {
+    const final = { status: "final", awayScore: 101 } as const;
+    const games = [makeGame({ ...final, id: "a", homeScore: 110 }), makeGame({ ...final, id: "b", homeScore: 90 })];
+    stubApi(gamesFor("recent", () => ({ body: { games, total: 2 } })));
+    renderApp("/nba");
+    const rows = await within(await recent()).findAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/110.*101.*Correct.*Pick: Home Town \(63%\)/);
+    expect(rows[1]).toHaveTextContent(/90.*101.*Wrong.*Pick: Home Town \(63%\)/);
+    expect(await upcoming()).toHaveTextContent("No upcoming NBA games");
+  });
+
+  it("loads more pages, and keeps earlier games when a page fails", async () => {
+    const all = Array.from({ length: 12 }, (_, index) => makeGame({ id: `g${index}` }));
+    let failures = 1;
+    const requests = stubApi(
+      gamesFor("upcoming", (url) => {
+        const offset = Number(url.searchParams.get("offset"));
+        if (offset > 0 && failures-- > 0) return "network error";
+        return { body: { games: all.slice(offset, offset + 10), total: all.length } };
+      }),
+    );
+    renderApp("/nba");
+    const list = within(await upcoming());
+    await userEvent.click(await list.findByRole("button", { name: /Load more/ }));
+    expect(await list.findByRole("alert")).toHaveTextContent("Couldn’t load more games");
+    expect(list.getAllByRole("listitem")).toHaveLength(10);
+    await userEvent.click(list.getByRole("button", { name: "Try again" }));
+    expect(await list.findByText("All 12 shown")).toBeVisible();
+    expect(list.getAllByRole("listitem")).toHaveLength(12);
+    expect(list.queryByRole("button")).not.toBeInTheDocument();
+    expect(requests.at(-1)!.url).toContain("offset=10");
+  });
+
+  it("aborts the old league's requests when the league changes", async () => {
+    const requests = stubApi((url) => (url.pathname === "/api/leagues/nba/games" ? "pending" : undefined));
+    renderApp("/nba");
+    await upcoming();
+    await userEvent.click(screen.getByRole("link", { name: "Premier League" }));
+    expect(await screen.findByText("No upcoming Premier League games")).toBeVisible();
+    const old = requests.filter((request) => request.url.includes("/nba/"));
+    expect(old).toHaveLength(2);
+    expect(old.every((request) => request.signal.aborted)).toBe(true);
+  });
+});
+
+it("shows the server's message when the database is missing, and recovers on retry", async () => {
+  let missing = true;
+  stubApi((url) =>
+    missing && url.pathname === "/api/leagues"
+      ? { status: 503, body: { error: "Run the build first." } }
+      : undefined,
+  );
+  renderApp("/nba");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("The predictions database isn’t available");
+  expect(alert).toHaveTextContent("Run the build first.");
+  missing = false;
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await upcoming()).toBeVisible();
+});
+
+it("says so plainly when a baseline beats the neural network", async () => {
+  const body: PerformanceResponse = {
+    testFrom: "2024-10-22",
+    metrics: [
+      { model: "neural", games: 1234, accuracy: 0.641, logLoss: 0.62, brier: 0.215 },
+      { model: "elo", games: 1234, accuracy: 0.655, logLoss: 0.63, brier: 0.2151 },
+      { model: "home", games: 1234, accuracy: 0.55, logLoss: 0.69, brier: 0.248 },
+    ],
+    calibration: [{ low: 0.6, high: 0.7, meanPredicted: 0.65, observed: 0.71, games: 321 }],
+  };
+  stubApi((url) => (url.pathname.endsWith("/performance") ? { body } : undefined));
+  renderApp("/nba/performance");
+  expect(await screen.findByText("Elo alone beat the neural network, 65.5% to 64.1%.")).toBeVisible();
+  expect(screen.getByText(/^The neural network did best, 0.620 to 0.630/)).toBeVisible();
+  expect(screen.getByText("Neural network and Elo alone tied for best at 0.215.")).toBeVisible();
+  expect(screen.getByRole("cell", { name: "65.5% Best" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "64.1%" })).toBeVisible();
+  expect(screen.getByText(/Measured on/)).toHaveTextContent("1,234 finished games, from Oct 22, 2024");
+  expect(screen.getByRole("row", { name: "60–70% 65% 71% 321" })).toBeVisible();
+});
+
+it("links ratings to a team page whose chart can be read with the keyboard", async () => {
+  const team = { id: "nba-home", name: "Home Town", abbreviation: "HOM", elo: 1612.4 };
+  const details: TeamResponse = {
+    team: { ...team, leagueId: "nba" },
+    history: [
+      { date: "2026-01-03", elo: 1600 },
+      { date: "2026-01-05", elo: 1612.4 },
+    ],
+    games: [makeGame({ status: "final", homeScore: 99, awayScore: 98 })],
+  };
+  stubApi((url) => {
+    if (url.pathname.endsWith("/teams")) return { body: { teams: [{ ...team, lastPlayed: "2026-01-05" }] } };
+    return url.pathname === "/api/teams/nba-home" ? { body: details } : undefined;
+  });
+  renderApp("/nba/ratings");
+  await userEvent.click(await screen.findByRole("link", { name: "Home Town" }));
+  const chart = await screen.findByRole("slider");
+  expect(chart).toHaveAttribute("aria-valuetext", "Jan 5, 2026: 1612");
+  chart.focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await waitFor(() => expect(chart).toHaveAttribute("aria-valuetext", "Jan 3, 2026: 1600"));
+  expect(screen.getByRole("row", { name: /vs\. Away City Won 99–98 Correct/ })).toBeVisible();
+});
