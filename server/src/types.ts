@@ -1,0 +1,59 @@
+// Response shapes of the API, as specified in docs/ARCHITECTURE.md.
+
+export type Team = { id: string; name: string; abbreviation: string };
+
+export type Probabilities = { home: number; draw: number; away: number };
+
+export type Game = {
+  id: string;
+  leagueId: string;
+  season: number;
+  seasonType: "regular" | "postseason";
+  date: string;
+  neutralSite: boolean;
+  status: "final" | "scheduled";
+  home: Team;
+  away: Team;
+  homeScore: number | null;
+  awayScore: number | null;
+  prediction: Probabilities | null;
+};
+
+export type Metrics = {
+  model: "neural" | "elo" | "home";
+  games: number;
+  accuracy: number;
+  logLoss: number;
+  brier: number;
+};
+
+export type League = {
+  id: string;
+  name: string;
+  sport: string;
+  hasDraws: boolean;
+  games: number;
+  metrics: Metrics[];
+};
+
+export type CalibrationBucket = {
+  low: number;
+  high: number;
+  meanPredicted: number;
+  observed: number;
+  games: number;
+};
+
+export type GamesView = "upcoming" | "recent";
+
+export type HealthResponse = { status: "ok"; builtAt: string };
+export type LeaguesResponse = { leagues: League[] };
+export type GamesResponse = { games: Game[]; total: number };
+export type TeamsResponse = { teams: (Team & { elo: number; lastPlayed: string })[] };
+export type PerformanceResponse = { testFrom: string; metrics: Metrics[]; calibration: CalibrationBucket[] };
+export type TeamResponse = {
+  team: Team & { leagueId: string; elo: number };
+  history: { date: string; elo: number }[];
+  games: Game[];
+};
+export type ErrorResponse = { error: string };
