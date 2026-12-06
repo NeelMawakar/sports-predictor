@@ -1,0 +1,158 @@
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from predictor import __main__ as cli
+from predictor import ingest, model, pipeline
+from predictor.evaluate import base_rates, log_loss
+
+TODAY = date(2026, 12, 1)
+
+
+def league_data(raw_dir, league_id):
+    """Seasons 2021 to 2026 and a current one, with ties and four scheduled games."""
+    rng = np.random.default_rng(0)
+    teams = [f"{league_id}-{name}" for name in "abcdef"]
+    rows = []
+    for season in range(2021, 2028):
+        for i in range(60 if season < 2027 else 30):
+            home, away = rng.choice(6, 2, replace=False)
+            played = season < 2027 or i < 26
+            rows.append(
+                {
+                    "id": f"{league_id}-{season}-{i:02}",
+                    "league_id": league_id,
+                    "season": season,
+                    "season_type": "regular",
+                    "date": (date(season - 1, 11, 5) + timedelta(days=i)).isoformat(),
+                    "home_team_id": teams[home],
+                    "away_team_id": teams[away],
+                    "home_score": int(rng.integers(0, 4) + (home < away)) if played else None,
+                    "away_score": int(rng.integers(0, 4)) if played else None,
+                    "neutral_site": False,
+                    "status": "final" if played else "scheduled",
+                }
+            )
+    games = pd.DataFrame(rows).astype({"home_score": "Int64", "away_score": "Int64"})
+    names = [team[-1].upper() for team in teams]
+    return (
+        pd.DataFrame({"id": teams, "league_id": league_id, "name": names, "abbreviation": names}),
+        games,
+    )
+
+
+@pytest.fixture
+def base_rate_model(monkeypatch):
+    """Replaces the network with training base rates, and records what it was trained on."""
+    calls = []
+
+    def train(train_inputs, train_outcomes, validation_inputs, validation_outcomes, classes):
+        calls.append((train_outcomes, validation_outcomes))
+        return base_rates(train_outcomes, classes)
+
+    monkeypatch.setattr(model, "train", train)
+    monkeypatch.setattr(model, "predict", lambda rates, inputs: np.tile(rates, (len(inputs), 1)))
+    monkeypatch.setattr(ingest, "load_games", league_data)
+    return calls
+
+
+def test_build_writes_every_table(tmp_path, base_rate_model, capsys):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl", "epl"], TODAY)
+
+    with closing(sqlite3.connect(db_path)) as connection:
+        tables = {
+            name: pd.read_sql(f"SELECT * FROM {name}", connection)
+            for name in ("leagues", "games", "predictions", "ratings", "metrics", "calibration")
+        }
+        meta = dict(connection.execute("SELECT key, value FROM meta"))
+    games, predictions = tables["games"], tables["predictions"]
+    assert tables["leagues"]["id"].tolist() == ["nfl", "epl"]
+    assert set(meta) == {"built_at", "test_from_nfl", "test_from_epl"}
+    assert meta["test_from_nfl"] == "2024-11-05"
+    assert datetime.fromisoformat(meta["built_at"]).utcoffset() == timedelta(0)
+
+    # Two completed seasons and the current one are predicted, and nothing older.
+    expected = set(games.loc[games["season"] >= 2025, "id"])
+    assert set(predictions["game_id"]) == expected
+    scheduled = set(games.loc[games["status"] == "scheduled", "id"])
+    assert set(predictions.loc[predictions["split"] == "upcoming", "game_id"]) == scheduled
+    np.testing.assert_allclose(predictions[["p_home", "p_draw", "p_away"]].sum(axis=1), 1)
+    in_nfl = predictions["game_id"].str.startswith("nfl")
+    assert (predictions.loc[in_nfl, "p_draw"] == 0).all()
+    assert (predictions.loc[~in_nfl, "p_draw"] > 0).all()
+
+    assert len(tables["ratings"]) == 2 * (games["status"] == "final").sum()
+
+    # All models are scored on the same games. Ties only count where draws are an outcome.
+    test = games[(games["season"] >= 2025) & (games["status"] == "final")]
+    ties = test["home_score"] == test["away_score"]
+    in_league = test["league_id"] == "nfl"
+    assert ties[in_league].any()
+    counts = {"nfl": (in_league & ~ties).sum(), "epl": (~in_league).sum()}
+    metrics = tables["metrics"].set_index(["league_id", "model"])
+    for league, count in counts.items():
+        assert metrics.loc[league]["games"].to_dict() == dict.fromkeys(cli.MODELS, count)
+        buckets = tables["calibration"].query("league_id == @league")
+        assert buckets["games"].sum() == count
+        # The stand-in network is the home baseline, so their scores must match.
+        assert metrics.loc[(league, "neural")].equals(metrics.loc[(league, "home")])
+
+    # Recompute one stored metric from the stored predictions.
+    joined = test[in_league & ~ties].merge(predictions, left_on="id", right_on="game_id")
+    away_won = (joined["away_score"] > joined["home_score"]).to_numpy(dtype=int)
+    stored = joined[["p_home", "p_away"]].to_numpy()
+    assert metrics.loc[("nfl", "neural"), "log_loss"] == pytest.approx(log_loss(stored, away_won))
+
+    assert cli.main(["report", "--db", str(db_path)]) == 0
+    assert "neural vs elo" in capsys.readouterr().out
+
+
+def test_test_results_do_not_reach_training(base_rate_model, monkeypatch):
+    _, games = league_data(None, "nfl")
+    changed = games.copy()
+    late = (games["season"] >= 2025) & (games["status"] == "final")
+    changed.loc[late, "home_score"] = 0
+    changed.loc[late, "away_score"] = 9
+    league = pipeline.LEAGUES["nfl"]
+    first = pipeline.build_league(league, games, TODAY)
+    second = pipeline.build_league(league, changed, TODAY)
+    for before, after in zip(*base_rate_model, strict=True):
+        assert (before >= 0).all()
+        np.testing.assert_array_equal(before, after)
+    old = first.ratings["date"] < first.test_from
+    pd.testing.assert_frame_equal(first.ratings[old], second.ratings[old])
+
+
+def test_report_shows_when_a_baseline_wins():
+    text = cli.format_report(
+        [
+            ("nba", "neural", 100, 0.64, 0.63, 0.44),
+            ("nba", "elo", 100, 0.65, 0.62, 0.45),
+            ("nba", "home", 100, 0.55, 0.69, 0.49),
+        ]
+    )
+    neural, elo = text.splitlines()[2:4]
+    assert neural.split() == ["nba", "neural", "100", "0.6400", "0.6300", "0.4400*"]
+    assert elo.split() == ["nba", "elo", "100", "0.6500*", "0.6200*", "0.4500"]
+    assert (
+        "neural vs elo: accuracy -0.0100 (worse), log loss +0.0100 (worse), brier -0.0100" in text
+    )
+
+
+def test_report_without_a_database(tmp_path, capsys):
+    assert cli.main(["report", "--db", str(tmp_path / "none.db")]) == 1
+    assert "predictor build" in capsys.readouterr().err
+
+
+def test_build_command_passes_the_chosen_leagues(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pipeline, "build", lambda *args: calls.append(args))
+    cli.main(["build", "--league", "nba", "epl"])
+    cli.main(["build"])
+    assert [call[2] for call in calls] == [["nba", "epl"], list(pipeline.LEAGUES)]

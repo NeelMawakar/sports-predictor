@@ -1,0 +1,112 @@
+"""Command line: `predictor download`, `predictor build` and `predictor report`."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+from predictor.leagues import LEAGUES
+
+RAW_DIR = Path("data/raw")
+DB_PATH = Path("data/predictor.db")
+MODELS = ("neural", "elo", "home")
+MEASURES = ("accuracy", "log loss", "brier")
+
+
+def format_report(rows: list[tuple[str, str, int, float, float, float]]) -> str:
+    """A table of (league, model, games, accuracy, log loss, Brier) rows.
+
+    An asterisk marks the best value of each measure in a league, whichever model it belongs to.
+    """
+    lines = [f"{'league':<8}{'model':<8}{'games':>7}{'accuracy':>11}{'log loss':>11}{'brier':>11}"]
+    for league in dict.fromkeys(row[0] for row in rows):
+        scores = {row[1]: row for row in rows if row[0] == league}
+        best = (
+            max(row[3] for row in scores.values()),
+            min(row[4] for row in scores.values()),
+            min(row[5] for row in scores.values()),
+        )
+        lines.append("")
+        for model in MODELS:
+            if model not in scores:
+                continue
+            _, _, games, *values = scores[model]
+            cells = "".join(
+                f"{value:>10.4f}{'*' if value == top else ' '}"
+                for value, top in zip(values, best, strict=True)
+            )
+            lines.append(f"{league:<8}{model:<8}{games:>7}{cells}".rstrip())
+        for baseline in MODELS[1:]:
+            if "neural" in scores and baseline in scores:
+                lines.append(_compare(scores["neural"][3:], scores[baseline][3:], baseline))
+    lines += ["", "* best in league (highest accuracy, lowest log loss and Brier score)"]
+    return "\n".join(lines)
+
+
+def _compare(neural: tuple[float, ...], baseline: tuple[float, ...], name: str) -> str:
+    parts = []
+    for measure, ours, theirs in zip(MEASURES, neural, baseline, strict=True):
+        gain = ours - theirs if measure == "accuracy" else theirs - ours
+        verdict = "better" if gain > 0 else "worse" if gain < 0 else "equal"
+        parts.append(f"{measure} {ours - theirs:+.4f} ({verdict})")
+    return f"  neural vs {name}: " + ", ".join(parts)
+
+
+def report(db_path: Path) -> str:
+    """The stored test metrics as a table."""
+    if not db_path.is_file():
+        raise FileNotFoundError(f"{db_path} does not exist; run `predictor build` first")
+    with closing(sqlite3.connect(db_path)) as connection:
+        rows = connection.execute(
+            "SELECT league_id, model, games, accuracy, log_loss, brier FROM metrics ORDER BY rowid"
+        ).fetchall()
+    return format_report(rows)
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="predictor", description="Predicts game outcomes.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    download = commands.add_parser("download", help="download the source datasets")
+    download.add_argument("--refresh", action="store_true", help="download files again")
+    build = commands.add_parser("build", help="train the models and write the database")
+    for command in (download, build):
+        command.add_argument(
+            "--league", nargs="+", action="extend", choices=list(LEAGUES), help="default: all"
+        )
+        command.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    show = commands.add_parser("report", help="show the stored test metrics")
+    for command in (build, show):
+        command.add_argument("--db", type=Path, default=DB_PATH)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if args.command == "report":
+        try:
+            print(report(args.db))
+        except FileNotFoundError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
+
+    # Imported here so that `report` starts without pandas.
+    leagues = list(dict.fromkeys(args.league or LEAGUES))
+    if args.command == "download":
+        from predictor.sources import download
+
+        download(args.raw_dir, leagues, refresh=args.refresh)
+    else:
+        from predictor.pipeline import build
+
+        build(args.raw_dir, args.db, leagues)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
