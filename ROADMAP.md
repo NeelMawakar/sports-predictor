@@ -20,6 +20,16 @@ Model changes are chosen on training and validation seasons. The test split is o
 - [ ] **Explanations.** Show which features moved a prediction most.
 - [ ] **Container image.** One image that builds the data and serves the app, checked in CI.
 
+## Deeper work
+
+- [ ] **Walk-forward backtest.** Retrain season by season as a live system would, and report each model's results over time.
+- [ ] **Bayesian ratings.** A state-space rating model that tracks uncertainty about each team, compared with Elo.
+- [ ] **Score model.** Predict score distributions, such as a Dixon-Coles model for soccer, and derive outcome probabilities from them.
+- [ ] **Ensemble.** Combine the models with weights learned only from earlier seasons, and show whether it beats the best single one.
+- [ ] **Season simulator.** Play out the rest of a season thousands of times for playoff and title chances, checked against past seasons.
+- [ ] **Simulator page.** Show those chances in the app, and let people fix a result to see what changes.
+- [ ] **Drift monitoring.** Detect when a league's predictions lose calibration during a season.
+
 ## Done
 
 - [x] Pipeline, model, API and web app for five leagues
