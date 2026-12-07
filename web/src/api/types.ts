@@ -36,6 +36,8 @@ export type League = {
   sport: string;
   hasDraws: boolean;
   games: number;
+  /** Date (YYYY-MM-DD) of the latest final game, or null when there is none. */
+  latestResult: string | null;
   metrics: Metrics[];
 };
 

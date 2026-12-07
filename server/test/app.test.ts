@@ -104,9 +104,23 @@ describe("GET /api/leagues", () => {
   test("lists leagues with their metrics", async () => {
     const { leagues } = await getOk<LeaguesResponse>("/api/leagues");
     expect(leagues).toStrictEqual([
-      { id: "nba", name: "NBA (sample data)", sport: "Basketball", hasDraws: false, games: 640, metrics },
-      { id: "epl", name: "Premier League (sample data)", sport: "Soccer", hasDraws: true, games: 640, metrics },
+      { id: "nba", name: "NBA (sample data)", sport: "Basketball", hasDraws: false, games: 640, latestResult: string, metrics },
+      { id: "epl", name: "Premier League (sample data)", sport: "Soccer", hasDraws: true, games: 640, latestResult: string, metrics },
     ]);
+  });
+
+  test("latestResult is the date of the newest final game, ignoring scheduled ones", async () => {
+    addGame("nba-newest-final", "2030-01-10", { final: true });
+    addGame("nba-later-scheduled", "2031-03-01");
+    const { leagues } = await getOk<LeaguesResponse>("/api/leagues");
+    expect(leagues.find((league) => league.id === "nba")?.latestResult).toBe("2030-01-10");
+  });
+
+  test("latestResult is null for a league without final games", async () => {
+    edit("UPDATE games SET status = 'scheduled', home_score = NULL, away_score = NULL WHERE league_id = 'nba'");
+    const { leagues } = await getOk<LeaguesResponse>("/api/leagues");
+    expect(leagues.find((league) => league.id === "nba")?.latestResult).toBeNull();
+    expect(leagues.find((league) => league.id === "epl")?.latestResult).toEqual(string);
   });
 
   test("gives a league without metrics an empty list", async () => {

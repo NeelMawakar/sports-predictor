@@ -24,6 +24,13 @@ export function formatDate(date: string, style: "short" | "full" = "short"): str
   return time === null ? date : formats[style].format(time);
 }
 
+/** Whole days from a YYYY-MM-DD date to today's local calendar day (negative for the future). */
+export function daysAgo(date: string, now: Date = new Date()): number {
+  const time = parse(date);
+  if (time === null) return NaN;
+  return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - time) / DAY_MS);
+}
+
 /** Days since 1970-01-01, for placing dates on an axis. */
 export function dayNumber(date: string): number {
   return (parse(date) ?? NaN) / DAY_MS;

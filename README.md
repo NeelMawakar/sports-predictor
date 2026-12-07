@@ -14,12 +14,12 @@ Accuracy on games the models never trained on: the two most recent completed sea
 | League | Test games | Neural network | Elo alone | Base rate |
 |---|---|---|---|---|
 | NBA | 2,972 | **67.3%** | 66.4% | 54.6% |
-| NFL | 748 | 64.6% | **66.4%** | 53.3% |
+| NFL | 760 | 64.6% | **66.4%** | 53.7% |
 | MLB | 7,418 | **56.1%** | 55.9% | 53.1% |
-| NHL | 2,792 | 55.8% | **56.2%** | 54.2% |
-| Premier League (three outcomes) | 810 | **49.8%** | 49.3% | 41.4% |
+| NHL | 3,273 | **56.9%** | 56.7% | 53.9% |
+| Premier League (three outcomes) | 810 | **50.0%** | 49.3% | 41.4% |
 
-Measured on December 6, 2026 with `predictor report`, which also gives log loss and Brier scores. The network beats the base rate everywhere, but plain Elo is a strong baseline: it is still better for the NFL, and on log loss for the Premier League. Several of the other gaps are small enough to be noise.
+Measured on December 7, 2026 with `predictor report`, which also gives log loss and Brier scores. The network beats the base rate everywhere, but plain Elo is a strong baseline: it is still better for the NFL, and on log loss for the Premier League. The NHL file now includes the 2026-27 season, which grew its test split and moved the NHL result from Elo ahead to the network narrowly ahead. Several of the other gaps are small enough to be noise.
 
 ## Running it
 

@@ -4,8 +4,8 @@ import { vi } from "vitest";
 import type { Game, League } from "../api/types";
 import { routes } from "../routes";
 
-export const NBA: League = { id: "nba", name: "NBA", sport: "Basketball", hasDraws: false, games: 100, metrics: [] };
-export const EPL: League = { id: "epl", name: "Premier League", sport: "Soccer", hasDraws: true, games: 100, metrics: [] };
+export const NBA: League = { id: "nba", name: "NBA", sport: "Basketball", hasDraws: false, games: 100, latestResult: "2026-01-05", metrics: [] };
+export const EPL: League = { id: "epl", name: "Premier League", sport: "Soccer", hasDraws: true, games: 100, latestResult: "2026-01-05", metrics: [] };
 
 export function makeGame(overrides: Partial<Game> = {}): Game {
   return {

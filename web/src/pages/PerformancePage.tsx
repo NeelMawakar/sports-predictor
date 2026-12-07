@@ -1,6 +1,7 @@
 import { api } from "../api/client";
 import type { Metrics, PerformanceResponse } from "../api/types";
 import { CalibrationChart } from "../components/CalibrationChart";
+import { LatestResult } from "../components/LatestResult";
 import { Empty, ErrorNotice, Loading } from "../components/Status";
 import { formatDate } from "../lib/dates";
 import { leadersFor, MEASURES, MODELS, summaryFor } from "../lib/metrics";
@@ -14,6 +15,7 @@ export function PerformancePage() {
     <>
       <title>{`${league.name} performance – Sports Predictor`}</title>
       <h1>{league.name} model performance</h1>
+      <LatestResult date={league.latestResult} />
       {state.status === "loading" && <Loading label="Loading performance…" />}
       {state.status === "error" && (
         <ErrorNotice what="the performance figures" error={state.error} onRetry={retry} />

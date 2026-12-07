@@ -6,8 +6,6 @@ Model changes are chosen on training and validation seasons. The test split is o
 
 ## Next
 
-- [ ] **Current NHL season.** The combined NHL file stops at June 2026. Also read the yearly `nhl_schedule_YYYY.parquet` files from the same release for seasons it lacks, including 2014-15 if it is there.
-- [ ] **Fresher Premier League results.** The source can lag by weeks. Find an openly licensed source that is more current, or show in the app how old each league's latest result is.
 - [ ] **Rolling validation.** One validation season is noisy, especially for the NFL. Validate across several past seasons and report the spread.
 - [ ] **Model tuning.** Use rolling validation to choose network size, regularization and recency weighting per league.
 - [ ] **Confidence intervals.** Show the uncertainty of each metric, and of the gap between the network and Elo, so small differences aren't over-read.
@@ -25,3 +23,5 @@ Model changes are chosen on training and validation seasons. The test split is o
 ## Done
 
 - [x] Pipeline, model, API and web app for five leagues
+- [x] Current NHL season: the master file is merged with the yearly `nhl_schedule_YYYY.parquet` files (2014-15 and 2026-27); a finished game is never replaced by an unfinished copy
+- [x] Fresher Premier League results, app side: each league's page shows the age of its latest result and flags it after 14 days. A more current openly licensed Premier League source was not found or searched for, so the source can still lag

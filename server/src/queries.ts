@@ -104,10 +104,11 @@ export function getLeagues(db: DatabaseSync): League[] {
     all<Metrics & { leagueId: string }>(db, `${SELECT_METRICS} ORDER BY ${METRICS_ORDER}`),
     (row) => row.leagueId,
   );
-  return all<{ id: string; name: string; sport: string; hasDraws: number; games: number }>(
+  return all<{ id: string; name: string; sport: string; hasDraws: number; games: number; latestResult: string | null }>(
     db,
     `SELECT l.id, l.name, l.sport, l.has_draws AS hasDraws,
-            (SELECT COUNT(*) FROM games g WHERE g.league_id = l.id) AS games
+            (SELECT COUNT(*) FROM games g WHERE g.league_id = l.id) AS games,
+            (SELECT MAX(g.date) FROM games g WHERE g.league_id = l.id AND g.status = 'final') AS latestResult
      FROM leagues l
      ORDER BY l.name, l.id`,
   ).map((row) => ({
@@ -116,6 +117,7 @@ export function getLeagues(db: DatabaseSync): League[] {
     sport: row.sport,
     hasDraws: row.hasDraws !== 0,
     games: row.games,
+    latestResult: row.latestResult,
     metrics: (metrics.get(row.id) ?? []).map(toMetrics),
   }));
 }
