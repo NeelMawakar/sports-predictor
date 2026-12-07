@@ -389,15 +389,22 @@ def _at_home_venue(raw: pd.DataFrame) -> pd.Series:
 
 
 def _load_nhl(folder: Path) -> pd.DataFrame:
-    raw = _read_parquet(
-        folder / "nhl_schedule_master.parquet",
-        ["game_id", "season_full", "season", "game_type", "game_time", "game_state", "venue"]
-        + ["home_team_abbr", "away_team_abbr", "home_score", "away_score"],
-    )
+    columns = ["game_id", "season_full", "season", "game_type", "game_time", "game_state", "venue"]
+    columns += ["home_team_abbr", "away_team_abbr", "home_score", "away_score"]
+    # The combined file lacks 2014-15 and the newest season; yearly files supply them.
+    yearly = sorted(folder.glob("nhl_schedule_[0-9]*.parquet"))
+    paths = [folder / "nhl_schedule_master.parquet", *yearly]
+    raw = pd.concat([_read_parquet(path, columns) for path in paths], ignore_index=True)
     # Rows labelled 2015 repeat the 2015-16 season with every result overwritten by one 5-4
     # game. PR is preseason.
     end_year = raw["season_full"].str[4:].astype(int)
     raw = raw[(raw["season"] == end_year) & (raw["game_type"] != "PR")]
+    # On a repeated game the yearly file's data wins, except that a finished game is never
+    # replaced by an unfinished copy (a stale yearly file must not undo a result).
+    finished = raw["game_state"].map(NHL_STATE_IS_FINAL).fillna(False).astype(bool)
+    raw = raw.assign(_finished=finished).sort_values("_finished", kind="stable")
+    raw = raw.drop_duplicates("game_id", keep="last").drop(columns="_finished")
+    raw = raw.sort_index()
 
     season_type = _translate(raw["game_type"], NHL_GAME_TYPES, "NHL game type")
     # The 2020 playoffs were played in two closed arenas.

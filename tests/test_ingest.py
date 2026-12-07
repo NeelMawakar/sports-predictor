@@ -299,6 +299,38 @@ def load_nhl(tmp_path, *rows):
     return load(tmp_path, "nhl", rows, "nhl_schedule_master.parquet")
 
 
+def test_nhl_merges_yearly_files(tmp_path):
+    (tmp_path / "nhl").mkdir()
+    old = nhl(1, game_state="LIVE", home_score=0, away_score=0)
+    frames = {
+        "nhl_schedule_master.parquet": [old, nhl(2, game_time="2015-10-09T02:30:00Z")],
+        # Game 1 is repeated with a newer result; 3 is a season the master lacks.
+        "nhl_schedule_2027.parquet": [
+            nhl(1),
+            nhl(3, season_full="20262027", season=2027, game_time="2026-10-08T02:30:00Z"),
+        ],
+    }
+    for name, rows in frames.items():
+        pd.DataFrame(rows).to_parquet(tmp_path / "nhl" / name)
+    _, games = load_games(tmp_path, "nhl", TODAY)
+    assert games["id"].tolist() == ["nhl-1", "nhl-2", "nhl-3"]
+    assert games["home_score"].tolist()[0] == 1  # the yearly file wins
+    assert games["season"].tolist() == [2016, 2016, 2027]
+
+
+def test_nhl_stale_yearly_copy_does_not_undo_a_result(tmp_path):
+    (tmp_path / "nhl").mkdir()
+    frames = {
+        "nhl_schedule_master.parquet": [nhl(1)],
+        "nhl_schedule_2016.parquet": [nhl(1, game_state="FUT", home_score=None, away_score=None)],
+    }
+    for name, rows in frames.items():
+        pd.DataFrame(rows).to_parquet(tmp_path / "nhl" / name)
+    _, games = load_games(tmp_path, "nhl", TODAY)
+    assert games["status"].tolist() == ["final"]
+    assert games["home_score"].tolist() == [1]
+
+
 def test_nhl_drops_corrupt_copies_and_preseason(tmp_path):
     _, games = load_nhl(
         tmp_path,

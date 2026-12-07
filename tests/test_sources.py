@@ -26,7 +26,15 @@ def test_file_lists():
     base = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download"
     nba, nhl = source_files("nba", TODAY), source_files("nhl", TODAY)
     assert [f.url for f in nba] == [f"{base}/espn_nba_schedules/nba_schedule_master.parquet"]
-    assert [f.url for f in nhl] == [f"{base}/nhl_schedules/nhl_schedule_master.parquet"]
+    assert [f.path for f in nhl] == [
+        "nhl/nhl_schedule_master.parquet",
+        "nhl/nhl_schedule_2015.parquet",
+        "nhl/nhl_schedule_2027.parquet",
+    ]
+    assert nhl[1].url == f"{base}/nhl_schedules/nhl_schedule_2015.parquet"
+    assert [f.may_be_missing for f in nhl] == [False, False, True]
+    summer = [f.path for f in source_files("nhl", date(2026, 6, 1))]
+    assert summer == ["nhl/nhl_schedule_master.parquet", "nhl/nhl_schedule_2015.parquet"]
 
     mlb = source_files("mlb", TODAY)
     assert (mlb[0].path, mlb[-1].path) == (

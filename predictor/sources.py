@@ -16,6 +16,10 @@ OPENFOOTBALL = "https://raw.githubusercontent.com/openfootball/football.json/mas
 
 FIRST_MLB_SEASON = 1997
 FIRST_EPL_SEASON = 2010  # start year
+# NHL seasons are named by the year they end. The combined file has every season but 2014-15
+# and stops after 2025-26, so yearly files fill in those gaps.
+NHL_SEASON_MISSING_FROM_MASTER = 2015
+NHL_LAST_MASTER_SEASON = 2026
 
 TIMEOUT = (10, 60)  # seconds to connect, and between bytes
 ATTEMPTS = 4
@@ -40,7 +44,16 @@ def source_files(league_id: str, today: date) -> list[SourceFile]:
         return [SourceFile(f"nba/{name}", f"{SPORTSDATAVERSE}/espn_nba_schedules/{name}")]
     if league_id == "nhl":
         name = "nhl_schedule_master.parquet"
-        return [SourceFile(f"nhl/{name}", f"{SPORTSDATAVERSE}/nhl_schedules/{name}")]
+        newest = today.year + 1 if today.month >= 7 else today.year
+        years = [NHL_SEASON_MISSING_FROM_MASTER, *range(NHL_LAST_MASTER_SEASON + 1, newest + 1)]
+        return [SourceFile(f"nhl/{name}", f"{SPORTSDATAVERSE}/nhl_schedules/{name}")] + [
+            SourceFile(
+                f"nhl/nhl_schedule_{year}.parquet",
+                f"{SPORTSDATAVERSE}/nhl_schedules/nhl_schedule_{year}.parquet",
+                may_be_missing=year == newest,
+            )
+            for year in years
+        ]
     if league_id == "nfl":
         return [SourceFile("nfl/games.parquet", f"{NFLVERSE}/schedules/games.parquet")]
     if league_id == "mlb":
