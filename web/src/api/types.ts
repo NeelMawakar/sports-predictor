@@ -58,6 +58,7 @@ export type GamesResponse = { games: Game[]; total: number };
 export type TeamsResponse = { teams: RatedTeam[] };
 export type PerformanceResponse = {
   testFrom: string;
+  testTo: string;
   metrics: Metrics[];
   calibration: CalibrationBucket[];
 };

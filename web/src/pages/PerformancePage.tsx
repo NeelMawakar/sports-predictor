@@ -32,7 +32,7 @@ export function PerformancePage() {
   );
 }
 
-function Performance({ testFrom, metrics, calibration }: PerformanceResponse) {
+function Performance({ testFrom, testTo, metrics, calibration }: PerformanceResponse) {
   const games = metrics[0]!.games;
   const sameGames = metrics.every((row) => row.games === games);
   const buckets = calibration.filter((bucket) => bucket.games > 0);
@@ -40,7 +40,7 @@ function Performance({ testFrom, metrics, calibration }: PerformanceResponse) {
     <>
       <p className="intro">
         Measured on {sameGames && <strong>{games.toLocaleString("en-US")}</strong>} finished games, from{" "}
-        <strong>{formatDate(testFrom)}</strong> to the latest result in the data. The neural network was not
+        <strong>{formatDate(testFrom)}</strong> to <strong>{formatDate(testTo)}</strong>. The neural network was not
         trained on any of them.
       </p>
 

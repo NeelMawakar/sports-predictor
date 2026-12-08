@@ -244,13 +244,32 @@ describe("GET /api/leagues/:id/teams", () => {
 describe("GET /api/leagues/:id/performance", () => {
   test("returns metrics and calibration in order", async () => {
     const body = await getOk<PerformanceResponse>("/api/leagues/nba/performance");
-    expect(body).toStrictEqual({ testFrom: "2023-08-31", metrics, calibration: expect.any(Array) });
+    expect(body).toStrictEqual({ testFrom: "2023-08-31", testTo: string, metrics, calibration: expect.any(Array) });
     expect(body.calibration.length).toBeGreaterThan(3);
     for (const bucket of body.calibration) {
       expect(bucket).toStrictEqual({ low: number, high: number, meanPredicted: number, observed: number, games: number });
     }
     expect(body.calibration).toEqual(body.calibration.toSorted((a, b) => a.low - b.low));
     expect(body.calibration.reduce((sum, { games }) => sum + games, 0)).toBe(body.metrics[0]?.games);
+  });
+
+  test("testTo is the newest final test game and ignores scheduled games", async () => {
+    const before = await getOk<PerformanceResponse>("/api/leagues/nba/performance");
+    expect(before.testTo >= before.testFrom).toBe(true);
+    addGame("nba-91001", "2031-03-01", { final: true });
+    addGame("nba-91002", "2031-04-01"); // scheduled, even with a test prediction
+    addGame("nba-91003", "2031-05-01", { final: true }); // final, but only an upcoming prediction
+    edit(`INSERT INTO predictions VALUES ('nba-91001', 'test', 0.6, 0, 0.4),
+                                         ('nba-91002', 'test', 0.6, 0, 0.4),
+                                         ('nba-91003', 'upcoming', 0.6, 0, 0.4)`);
+    const after = await getOk<PerformanceResponse>("/api/leagues/nba/performance");
+    expect(after.testTo).toBe("2031-03-01");
+  });
+
+  test("testTo falls back to testFrom when no final test game exists", async () => {
+    edit(`DELETE FROM predictions WHERE split = 'test' AND game_id IN (SELECT id FROM games WHERE league_id = 'nba')`);
+    const body = await getOk<PerformanceResponse>("/api/leagues/nba/performance");
+    expect(body.testTo).toBe(body.testFrom);
   });
 });
 

@@ -94,6 +94,7 @@ it("shows the server's message when the database is missing, and recovers on ret
 it("says so plainly when a baseline beats the neural network", async () => {
   const body: PerformanceResponse = {
     testFrom: "2024-10-22",
+    testTo: "2025-06-15",
     metrics: [
       { model: "neural", games: 1234, accuracy: 0.641, logLoss: 0.62, brier: 0.215 },
       { model: "elo", games: 1234, accuracy: 0.655, logLoss: 0.63, brier: 0.2151 },
@@ -108,7 +109,7 @@ it("says so plainly when a baseline beats the neural network", async () => {
   expect(screen.getByText("Neural network and Elo alone tied for best at 0.215.")).toBeVisible();
   expect(screen.getByRole("cell", { name: "65.5% Best" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "64.1%" })).toBeVisible();
-  expect(screen.getByText(/Measured on/)).toHaveTextContent("1,234 finished games, from Oct 22, 2024");
+  expect(screen.getByText(/Measured on/)).toHaveTextContent("1,234 finished games, from Oct 22, 2024 to Jun 15, 2025");
   expect(screen.getByRole("row", { name: "60–70% 65% 71% 321" })).toBeVisible();
 });
 

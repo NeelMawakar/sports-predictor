@@ -59,5 +59,5 @@ type CalibrationBucket = { low: number; high: number; meanPredicted: number; obs
 | `GET /api/leagues` | `{ leagues: League[] }`. `latestResult` is the date of the league's latest final game, or null. The performance page shows its age and flags it after 14 days. |
 | `GET /api/leagues/:id/games?view=upcoming\|recent&limit=20&offset=0` | `{ games: Game[], total: number }`. Upcoming is soonest first, from today on. Recent is final games with a test prediction, newest first. `limit` is 1-100. |
 | `GET /api/leagues/:id/teams` | `{ teams: (Team & { elo: number; lastPlayed: string })[] }` for teams that played in the latest season, highest Elo first |
-| `GET /api/leagues/:id/performance` | `{ testFrom: string, metrics: Metrics[], calibration: CalibrationBucket[] }` |
+| `GET /api/leagues/:id/performance` | `{ testFrom: string, testTo: string, metrics: Metrics[], calibration: CalibrationBucket[] }` |
 | `GET /api/teams/:id` | `{ team: Team & { leagueId: string; elo: number }, history: { date: string; elo: number }[], games: Game[] }` with the last 2 years of ratings and last 10 final games |

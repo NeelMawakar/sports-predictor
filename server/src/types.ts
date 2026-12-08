@@ -52,7 +52,7 @@ export type HealthResponse = { status: "ok"; builtAt: string };
 export type LeaguesResponse = { leagues: League[] };
 export type GamesResponse = { games: Game[]; total: number };
 export type TeamsResponse = { teams: (Team & { elo: number; lastPlayed: string })[] };
-export type PerformanceResponse = { testFrom: string; metrics: Metrics[]; calibration: CalibrationBucket[] };
+export type PerformanceResponse = { testFrom: string; testTo: string; metrics: Metrics[]; calibration: CalibrationBucket[] };
 export type TeamResponse = {
   team: Team & { leagueId: string; elo: number };
   history: { date: string; elo: number }[];
