@@ -6,7 +6,7 @@ Model changes are chosen on training and validation seasons. The test split is o
 
 ## Next
 
-- [ ] **Confidence intervals.** Show the uncertainty of each metric, and of the gap between the network and Elo, so small differences aren't over-read.
+Nothing is queued; take the first item under Later.
 
 ## Later
 
@@ -29,6 +29,7 @@ Model changes are chosen on training and validation seasons. The test split is o
 
 ## Done
 
+- [x] Confidence intervals: `predictor build` stores 95% bootstrap intervals for every test metric, and for the neural-minus-Elo gap on the same resampled games. `predictor report`, the API and the performance page show them. On the December 8 data, no league's accuracy gap to Elo excludes zero; log loss separates the models only in the NBA (network ahead) and the Premier League (Elo ahead)
 - [x] Model tuning: `predictor tune` chooses network size, L2 and recency weighting per league by rolling validation and saves them in `predictor/tuned_params.json`. Mean rolling-validation log loss, on the same folds the settings were chosen on and so optimistic, improved by 0.0008 (NBA, MLB), 0.0013 (NHL), 0.0076 (NFL) and 0.0097 (Premier League), but on the test split the changes were mixed and small
 - [x] Rolling validation: `predictor validate` scores the models on each of the last 3 seasons before the test split and reports the mean and spread. It is a report; build still uses one validation season until model tuning uses it
 - [x] Pipeline, model, API and web app for five leagues
