@@ -129,7 +129,9 @@ def test_build_writes_every_table(tmp_path, base_rate_model, capsys):
     assert metrics.loc[("nfl", "neural"), "log_loss"] == pytest.approx(log_loss(stored, away_won))
 
     assert cli.main(["report", "--db", str(db_path)]) == 0
-    assert "neural vs elo" in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "95% intervals" in shown
+    assert "neural vs elo" in shown
 
 
 def test_test_results_do_not_reach_training(base_rate_model, monkeypatch):
@@ -162,6 +164,21 @@ def test_report_shows_when_a_baseline_wins():
     assert (
         "neural vs elo: accuracy -0.0100 (worse), log loss +0.0100 (worse), brier -0.0100" in text
     )
+
+
+def test_intervals_report_names_who_is_ahead_only_when_the_interval_excludes_zero():
+    bounds = [("nba", "neural", 0.6, 0.7, 0.6, 0.7, 0.3, 0.4)]
+    gaps = [
+        ("nba", "accuracy", 0.01, -0.01, 0.03),
+        ("nba", "log_loss", -0.02, -0.03, -0.01),
+        ("nba", "brier", 0.01, 0.005, 0.02),
+    ]
+    text = cli.format_intervals(bounds, gaps)
+    assert "0.6000 to 0.7000" in text
+    lines = text.splitlines()
+    assert lines[-3].endswith("unclear")
+    assert lines[-2].endswith("neural better")
+    assert lines[-1].endswith("Elo better")
 
 
 def test_report_without_a_database(tmp_path, capsys):
