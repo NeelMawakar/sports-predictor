@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from predictor import ingest, model, store
+from predictor import ingest, model, store, tuning
 from predictor.elo import elo_probabilities, run_elo, tune_elo
 from predictor.evaluate import NO_OUTCOME, base_rates, calibration, outcome_classes, score
 from predictor.features import build_features
@@ -47,8 +47,16 @@ def build_league(league: League, games: pd.DataFrame, today: date | None = None)
     elo = run_elo(games, league.has_draws, params)
     inputs = build_features(games, league.has_draws, params).to_numpy()
 
+    network = tuning.load_params(league.id)
+    log.info("%s: %s", league.id, network)
     trained = model.train(
-        inputs[training], outcomes[training], inputs[validation], outcomes[validation], classes
+        inputs[training],
+        outcomes[training],
+        inputs[validation],
+        outcomes[validation],
+        classes,
+        params=network,
+        weights=model.recency_weights(games["season"].to_numpy()[training], network.half_life),
     )
     predicted = (split == "test") | (split == "upcoming")
     neural = np.full((len(games), classes), np.nan)

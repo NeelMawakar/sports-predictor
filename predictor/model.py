@@ -13,13 +13,36 @@ from typing import Any
 import numpy as np
 
 SEED = 20
-HIDDEN_UNITS = (32, 16)
-L2 = 1e-4
 DROPOUT = 0.2
 LEARNING_RATE = 1e-3
 BATCH_SIZE = 128
 MAX_EPOCHS = 200
 PATIENCE = 12
+
+
+@dataclass(frozen=True)
+class NetworkParams:
+    """What is tuned per league: layer sizes, L2 regularisation and recency weighting.
+
+    `half_life` is in seasons: a training game that many seasons older than the newest one counts
+    half as much. None weights all games equally.
+    """
+
+    hidden: tuple[int, ...] = (32, 16)
+    l2: float = 1e-4
+    half_life: float | None = None
+
+
+DEFAULT_PARAMS = NetworkParams()
+
+
+def recency_weights(seasons: np.ndarray, half_life: float | None) -> np.ndarray | None:
+    """Weight of each game by how many seasons it is older than the newest, or None for equal."""
+    if half_life is None:
+        return None
+    if half_life <= 0:
+        raise ValueError("half_life must be positive")
+    return 0.5 ** ((seasons.max() - seasons) / half_life)
 
 
 @dataclass(frozen=True)
@@ -68,9 +91,12 @@ def train(
     validation_outcomes: np.ndarray,
     classes: int,
     seed: int = SEED,
+    params: NetworkParams = DEFAULT_PARAMS,
+    weights: np.ndarray | None = None,
 ) -> TrainedModel:
     """Fit the network on training games. Early stopping and the temperature use validation games.
 
+    `weights` gives each training game's weight in the loss. Validation games are never weighted.
     Outcomes are class indexes, so games without one (ties in leagues without draws) must already
     have been dropped.
     """
@@ -87,12 +113,16 @@ def train(
     keras.utils.set_random_seed(seed)
     tf.config.experimental.enable_op_determinism()
 
+    if weights is not None and len(weights) != len(train_outcomes):
+        raise ValueError("weights must have one value per training game")
+    if weights is not None:
+        weights = weights / weights.mean()  # keeps the loss on the same scale as without weights
     mean, scale = fit_normalisation(train_inputs)
     layers = [keras.Input((train_inputs.shape[1],))]
-    for units in HIDDEN_UNITS:
+    for units in params.hidden:
         layers.append(
             keras.layers.Dense(
-                units, activation="relu", kernel_regularizer=keras.regularizers.L2(L2)
+                units, activation="relu", kernel_regularizer=keras.regularizers.L2(params.l2)
             )
         )
         layers.append(keras.layers.Dropout(DROPOUT))
@@ -109,6 +139,7 @@ def train(
     network.fit(
         (train_inputs - mean) / scale,
         train_outcomes,
+        sample_weight=weights,
         validation_data=(scaled_validation, validation_outcomes),
         batch_size=BATCH_SIZE,
         epochs=MAX_EPOCHS,

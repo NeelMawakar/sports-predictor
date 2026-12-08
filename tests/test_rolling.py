@@ -14,7 +14,7 @@ def calls(monkeypatch):
     """Replaces the network with training base rates, and records what it was trained on."""
     seen = []
 
-    def train(train_inputs, train_outcomes, validation_inputs, validation_outcomes, classes):
+    def train(train_inputs, train_outcomes, validation_inputs, validation_outcomes, classes, **kw):
         seen.append((len(train_outcomes), len(validation_outcomes)))
         return base_rates(train_outcomes, classes)
 
