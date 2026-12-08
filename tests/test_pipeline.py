@@ -181,6 +181,11 @@ def test_intervals_report_names_who_is_ahead_only_when_the_interval_excludes_zer
     assert lines[-1].endswith("Elo better")
 
 
+def test_an_interval_ending_exactly_on_zero_counts_as_unclear():
+    gaps = [("nfl", "accuracy", -0.02, -0.046, 0.0)]
+    assert cli.format_intervals([], gaps).endswith("unclear")
+
+
 def test_report_without_a_database(tmp_path, capsys):
     assert cli.main(["report", "--db", str(tmp_path / "none.db")]) == 1
     assert "predictor build" in capsys.readouterr().err
