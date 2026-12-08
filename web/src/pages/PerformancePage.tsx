@@ -4,7 +4,7 @@ import { CalibrationChart } from "../components/CalibrationChart";
 import { LatestResult } from "../components/LatestResult";
 import { Empty, ErrorNotice, Loading } from "../components/Status";
 import { formatDate } from "../lib/dates";
-import { leadersFor, MEASURES, MODELS, summaryFor } from "../lib/metrics";
+import { gapSummary, intervalText, leadersFor, MEASURES, MODELS, summaryFor } from "../lib/metrics";
 import { useRequest } from "../lib/useRequest";
 import { useLeague } from "./Layout";
 
@@ -32,7 +32,7 @@ export function PerformancePage() {
   );
 }
 
-function Performance({ testFrom, testTo, metrics, calibration }: PerformanceResponse) {
+function Performance({ testFrom, testTo, metrics, gaps, calibration }: PerformanceResponse) {
   const games = metrics[0]!.games;
   const sameGames = metrics.every((row) => row.games === games);
   const buckets = calibration.filter((bucket) => bucket.games > 0);
@@ -56,7 +56,24 @@ function Performance({ testFrom, testTo, metrics, calibration }: PerformanceResp
             </div>
           ))}
         </dl>
-        <p className="muted small">Small gaps can be chance, especially over few games.</p>
+        <p className="muted small">
+          Under each figure is its 95% interval: when the test games were resampled many times, 95% of the
+          resampled figures fell inside it. Small gaps can be chance, especially over few games.
+        </p>
+        {gaps && (
+          <div>
+            <h3 id="gap">Neural network minus Elo alone</h3>
+            <p className="muted small">
+              Both models are scored on the same resampled games, so this is tighter than comparing the two
+              intervals above.
+            </p>
+            <ul aria-labelledby="gap" className="gaps">
+              {MEASURES.map((measure) => (
+                <li key={measure.id}>{gapSummary(measure, gaps[measure.id])}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby="calibration">
@@ -104,7 +121,8 @@ function MetricsTable({ metrics, showGames }: { metrics: Metrics[]; showGames: b
                 return (
                   <td key={measure.id} className={leads ? "number leads" : "number"}>
                     {measure.format(row[measure.id])}{" "}
-                    {leads && <span className="note">{leaders.length > 1 ? "Tied best" : "Best"}</span>}
+                    {leads && <span className="note">{leaders.length > 1 ? "Tied best" : "Best"}</span>}{" "}
+                    <span className="note interval">95%: {intervalText(measure, row.interval[measure.id])}</span>
                   </td>
                 );
               })}

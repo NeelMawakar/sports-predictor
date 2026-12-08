@@ -22,13 +22,21 @@ export type Game = {
 
 export type ModelId = "neural" | "elo" | "home";
 
+export type Interval = { low: number; high: number };
+
 export type Metrics = {
   model: ModelId;
   games: number;
   accuracy: number;
   logLoss: number;
   brier: number;
+  /** 95% bootstrap intervals over the test games. */
+  interval: { accuracy: Interval; logLoss: Interval; brier: Interval };
 };
+
+/** Neural minus Elo on the same resampled games. */
+export type Gap = { difference: number; low: number; high: number };
+export type Gaps = { accuracy: Gap; logLoss: Gap; brier: Gap };
 
 export type League = {
   id: string;
@@ -60,6 +68,7 @@ export type PerformanceResponse = {
   testFrom: string;
   testTo: string;
   metrics: Metrics[];
+  gaps: Gaps | null;
   calibration: CalibrationBucket[];
 };
 export type TeamResponse = {

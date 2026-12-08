@@ -91,15 +91,28 @@ it("shows the server's message when the database is missing, and recovers on ret
   expect(await upcoming()).toBeVisible();
 });
 
+function spread(accuracy: number, a: number, logLoss: number, l: number, brier: number, b: number) {
+  return {
+    accuracy: { low: accuracy - a, high: accuracy + a },
+    logLoss: { low: logLoss - l, high: logLoss + l },
+    brier: { low: brier - b, high: brier + b },
+  };
+}
+
 it("says so plainly when a baseline beats the neural network", async () => {
   const body: PerformanceResponse = {
     testFrom: "2024-10-22",
     testTo: "2025-06-15",
     metrics: [
-      { model: "neural", games: 1234, accuracy: 0.641, logLoss: 0.62, brier: 0.215 },
-      { model: "elo", games: 1234, accuracy: 0.655, logLoss: 0.63, brier: 0.2151 },
-      { model: "home", games: 1234, accuracy: 0.55, logLoss: 0.69, brier: 0.248 },
+      { model: "neural", games: 1234, accuracy: 0.641, logLoss: 0.62, brier: 0.215, interval: spread(0.641, 0.02, 0.62, 0.01, 0.215, 0.004) },
+      { model: "elo", games: 1234, accuracy: 0.655, logLoss: 0.63, brier: 0.2151, interval: spread(0.655, 0.02, 0.63, 0.01, 0.2151, 0.004) },
+      { model: "home", games: 1234, accuracy: 0.55, logLoss: 0.69, brier: 0.248, interval: spread(0.55, 0.02, 0.69, 0.01, 0.248, 0.004) },
     ],
+    gaps: {
+      accuracy: { difference: -0.014, low: -0.03, high: 0.002 },
+      logLoss: { difference: -0.01, low: -0.015, high: -0.005 },
+      brier: { difference: 0, low: -0.003, high: 0.003 },
+    },
     calibration: [{ low: 0.6, high: 0.7, meanPredicted: 0.65, observed: 0.71, games: 321 }],
   };
   stubApi((url) => (url.pathname.endsWith("/performance") ? { body } : undefined));
@@ -107,8 +120,12 @@ it("says so plainly when a baseline beats the neural network", async () => {
   expect(await screen.findByText("Elo alone beat the neural network, 65.5% to 64.1%.")).toBeVisible();
   expect(screen.getByText(/^The neural network did best, 0.620 to 0.630/)).toBeVisible();
   expect(screen.getByText("Neural network and Elo alone tied for best at 0.215.")).toBeVisible();
-  expect(screen.getByRole("cell", { name: "65.5% Best" })).toBeVisible();
-  expect(screen.getByRole("cell", { name: "64.1%" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "65.5% Best 95%: 63.5 to 67.5%" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "64.1% 95%: 62.1 to 66.1%" })).toBeVisible();
+  const gaps = within(screen.getByRole("list", { name: "Neural network minus Elo alone" }));
+  expect(gaps.getByText(/^Accuracy: −1\.4 points \(95% interval −3\.0 points to \+0\.2 points\)\. The interval includes zero/)).toBeVisible();
+  expect(gaps.getByText(/^Log loss: −0\.010 .* The neural network is clearly ahead\.$/)).toBeVisible();
+  expect(gaps.getByText(/^Brier score: 0\.000 .* includes zero/)).toBeVisible();
   expect(screen.getByText(/Measured on/)).toHaveTextContent("1,234 finished games, from Oct 22, 2024 to Jun 15, 2025");
   expect(screen.getByRole("row", { name: "60–70% 65% 71% 321" })).toBeVisible();
 });

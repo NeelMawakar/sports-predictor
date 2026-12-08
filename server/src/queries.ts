@@ -5,6 +5,8 @@ import type {
   GamesResponse,
   GamesView,
   League,
+  Gap,
+  Gaps,
   Metrics,
   PerformanceResponse,
   TeamResponse,
@@ -48,7 +50,10 @@ const SELECT_GAMES = `
   LEFT JOIN predictions p ON p.game_id = g.id`;
 
 const SELECT_METRICS = `
-  SELECT league_id AS leagueId, model, games, accuracy, log_loss AS logLoss, brier
+  SELECT league_id AS leagueId, model, games, accuracy, log_loss AS logLoss, brier,
+         accuracy_low AS accuracyLow, accuracy_high AS accuracyHigh,
+         log_loss_low AS logLossLow, log_loss_high AS logLossHigh,
+         brier_low AS brierLow, brier_high AS brierHigh
   FROM metrics`;
 const METRICS_ORDER = "CASE model WHEN 'neural' THEN 0 WHEN 'elo' THEN 1 ELSE 2 END";
 
@@ -87,8 +92,43 @@ function toGame(row: GameRow): Game {
   };
 }
 
-function toMetrics({ model, games, accuracy, logLoss, brier }: Metrics): Metrics {
-  return { model, games, accuracy, logLoss, brier };
+type MetricsRow = Omit<Metrics, "interval"> & {
+  accuracyLow: number;
+  accuracyHigh: number;
+  logLossLow: number;
+  logLossHigh: number;
+  brierLow: number;
+  brierHigh: number;
+};
+
+function toMetrics(row: MetricsRow): Metrics {
+  return {
+    model: row.model,
+    games: row.games,
+    accuracy: row.accuracy,
+    logLoss: row.logLoss,
+    brier: row.brier,
+    interval: {
+      accuracy: { low: row.accuracyLow, high: row.accuracyHigh },
+      logLoss: { low: row.logLossLow, high: row.logLossHigh },
+      brier: { low: row.brierLow, high: row.brierHigh },
+    },
+  };
+}
+
+/** Null when the database has no complete set of gaps for the league. */
+function getGaps(db: DatabaseSync, leagueId: string): Gaps | null {
+  const rows = all<{ measure: string; difference: number; low: number; high: number }>(
+    db,
+    "SELECT measure, difference, low, high FROM metric_gaps WHERE league_id = ?",
+    leagueId,
+  );
+  const gap = (measure: string): Gap | undefined => {
+    const row = rows.find((candidate) => candidate.measure === measure);
+    return row && { difference: row.difference, low: row.low, high: row.high };
+  };
+  const [accuracy, logLoss, brier] = [gap("accuracy"), gap("log_loss"), gap("brier")];
+  return accuracy && logLoss && brier ? { accuracy, logLoss, brier } : null;
 }
 
 export function getBuiltAt(db: DatabaseSync): string {
@@ -101,7 +141,7 @@ export function leagueExists(db: DatabaseSync, leagueId: string): boolean {
 
 export function getLeagues(db: DatabaseSync): League[] {
   const metrics = Map.groupBy(
-    all<Metrics & { leagueId: string }>(db, `${SELECT_METRICS} ORDER BY ${METRICS_ORDER}`),
+    all<MetricsRow & { leagueId: string }>(db, `${SELECT_METRICS} ORDER BY ${METRICS_ORDER}`),
     (row) => row.leagueId,
   );
   return all<{ id: string; name: string; sport: string; hasDraws: number; games: number; latestResult: string | null }>(
@@ -185,9 +225,10 @@ export function getPerformance(db: DatabaseSync, leagueId: string): PerformanceR
     testFrom,
     // The newest finished test game; the start date if the test split has none.
     testTo: newest?.testTo ?? testFrom,
-    metrics: all<Metrics>(db, `${SELECT_METRICS} WHERE league_id = ? ORDER BY ${METRICS_ORDER}`, leagueId).map(
+    metrics: all<MetricsRow>(db, `${SELECT_METRICS} WHERE league_id = ? ORDER BY ${METRICS_ORDER}`, leagueId).map(
       toMetrics,
     ),
+    gaps: getGaps(db, leagueId),
     calibration: all<CalibrationBucket>(
       db,
       `SELECT bucket_low AS low, bucket_high AS high, mean_predicted AS meanPredicted, observed, games
