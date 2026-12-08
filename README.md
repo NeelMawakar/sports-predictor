@@ -13,13 +13,17 @@ Accuracy on games the models never trained on: the two most recent completed sea
 
 | League | Test games | Neural network | Elo alone | Base rate |
 |---|---|---|---|---|
-| NBA | 2,979 | **67.0%** | 66.4% | 54.6% |
-| NFL | 761 | 64.3% | **66.5%** | 53.8% |
+| NBA | 2,983 | **67.0%** | 66.3% | 54.6% |
+| NFL | 761 | 64.3% | **66.5%** | 53.7% |
 | MLB | 7,418 | **55.9%** | 55.9% | 53.1% |
-| NHL | 3,277 | **57.3%** | 56.8% | 53.8% |
+| NHL | 3,277 | **57.2%** | 56.8% | 53.8% |
 | Premier League (three outcomes) | 810 | 49.1% | **49.3%** | 41.4% |
 
-Measured on December 8, 2026 with `predictor report`, which also gives log loss and Brier scores. Network settings per league were chosen by rolling validation on earlier seasons (`predictor tune`), and on the test split this changed little (a build of the same data with default settings was the comparison; the December 7 table had slightly fewer games because the data was updated). Premier League network accuracy fell from 50.0% to 49.1% with tuning: the NBA and NHL network figures moved by under half a point, the NFL and the Premier League stayed behind Elo, and the network's NHL log loss got slightly worse (0.6738 to 0.6763) after tuning. The network beats the base rate everywhere, but plain Elo is a strong baseline: it is better for the NFL, for the Premier League on every measure, and on log loss for MLB. Rolling validation (`predictor validate`) (run with the untuned defaults) shows the network-versus-Elo log loss gap changing sign between seasons for MLB and the NHL, so the small gaps there are not evidence of a real difference.
+Measured on December 8, 2026 with `predictor report`, which also gives log loss, Brier scores and the 95% intervals described below. These figures come from a fresh `predictor download` and `predictor build`: the NBA has 4 more test games than the earlier table, and the NHL network figure moved from 57.3% to 57.2% with unchanged settings, which is training randomness or the new data, not a change in method.
+
+**How sure are these figures?** Each metric has a 95% bootstrap interval: the test games are resampled with replacement 1,000 times and the middle 95% of the results is shown. The gap between the network and Elo is resampled on the same games, which is tighter than comparing two intervals. The intervals are wide. For accuracy, the NBA network is 67.0% (65.5% to 68.6%) against Elo's 66.3% (64.8% to 68.0%), and the gap, +0.7 points (-0.3 to +1.6), includes zero. On accuracy no league has a gap that excludes zero, so no accuracy ranking above is established (the NFL's interval, -4.6 to +0.0 points, only just reaches zero, so a rebuild could tip it either way). On log loss the NBA network is ahead of Elo (-0.0051, interval -0.0088 to -0.0012) and Elo is ahead in the Premier League (+0.0152 for the network, +0.0025 to +0.0286). On the Brier score the NBA network is ahead, and Elo is ahead in the NFL and the Premier League. For MLB and the NHL no measure separates the network from Elo, and the NFL's log loss gap is also unclear. The intervals treat games as independent, which they are not fully, so they are somewhat too narrow, and they do not cover training randomness or the choice of seasons.
+
+Network settings per league were chosen by rolling validation on earlier seasons (`predictor tune`). The network beats the base rate everywhere, but plain Elo is a strong baseline. Rolling validation (`predictor validate`) (run with the untuned defaults) shows the network-versus-Elo log loss gap changing sign between seasons for MLB and the NHL, which agrees with the intervals above.
 
 ## Running it
 

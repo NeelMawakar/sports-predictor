@@ -52,6 +52,21 @@ def tables():
                 "accuracy": 0.6,
                 "log_loss": 0.65,
                 "brier": 0.4,
+                "accuracy_low": 0.5,
+                "accuracy_high": 0.7,
+                "log_loss_low": 0.6,
+                "log_loss_high": 0.7,
+                "brier_low": 0.35,
+                "brier_high": 0.45,
+            }
+        ),
+        "gaps": pd.DataFrame(
+            {
+                "league_id": ["nba"],
+                "measure": "log_loss",
+                "difference": -0.01,
+                "low": -0.03,
+                "high": 0.01,
             }
         ),
         "calibration": pd.DataFrame(
@@ -77,8 +92,9 @@ def test_writes_every_table(tmp_path, tables):
     path = tmp_path / "data" / "predictor.db"
     tables["games"] = tables["games"][tables["games"].columns[::-1]]  # matched by name
     write_database(path, **tables)
-    for table in tables:
-        assert query(path, f"SELECT count(*) FROM {table}") == [(len(tables[table]),)]
+    for key in tables:
+        table = "metric_gaps" if key == "gaps" else key
+        assert query(path, f"SELECT count(*) FROM {table}") == [(len(tables[key]),)]
     columns = "id, season, home_score, neutral_site, typeof(home_score), typeof(neutral_site)"
     assert query(path, f"SELECT {columns} FROM games ORDER BY id") == [
         ("nba-1", 2027, 110, 1, "integer", "integer"),

@@ -30,6 +30,7 @@ def write_database(
     predictions: pd.DataFrame,
     ratings: pd.DataFrame,
     metrics: pd.DataFrame,
+    gaps: pd.DataFrame,
     calibration: pd.DataFrame,
     meta: Mapping[str, object],
 ) -> None:
@@ -42,6 +43,7 @@ def write_database(
         "predictions": predictions,
         "ratings": ratings,
         "metrics": metrics,
+        "metric_gaps": gaps,
         "calibration": calibration,
         "meta": pd.DataFrame({"key": list(meta), "value": [str(v) for v in meta.values()]}),
     }

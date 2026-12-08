@@ -71,12 +71,14 @@ function addGame(id: string, date: string, options: { season?: number; home?: st
 const number = expect.any(Number);
 const string = expect.any(String);
 const team = { id: string, name: string, abbreviation: string };
+const interval = { low: number, high: number };
 const metrics = ["neural", "elo", "home"].map((model) => ({
   model,
   games: number,
   accuracy: number,
   logLoss: number,
   brier: number,
+  interval: { accuracy: interval, logLoss: interval, brier: interval },
 }));
 const game = {
   id: string,
@@ -244,13 +246,36 @@ describe("GET /api/leagues/:id/teams", () => {
 describe("GET /api/leagues/:id/performance", () => {
   test("returns metrics and calibration in order", async () => {
     const body = await getOk<PerformanceResponse>("/api/leagues/nba/performance");
-    expect(body).toStrictEqual({ testFrom: "2023-08-31", testTo: string, metrics, calibration: expect.any(Array) });
+    expect(body).toStrictEqual({ testFrom: "2023-08-31", testTo: string, metrics, gaps: expect.any(Object), calibration: expect.any(Array) });
     expect(body.calibration.length).toBeGreaterThan(3);
     for (const bucket of body.calibration) {
       expect(bucket).toStrictEqual({ low: number, high: number, meanPredicted: number, observed: number, games: number });
     }
     expect(body.calibration).toEqual(body.calibration.toSorted((a, b) => a.low - b.low));
     expect(body.calibration.reduce((sum, { games }) => sum + games, 0)).toBe(body.metrics[0]?.games);
+  });
+
+  test("returns an interval for every metric and the gap to Elo, each holding its estimate", async () => {
+    const body = await getOk<PerformanceResponse>("/api/leagues/nba/performance");
+    for (const row of body.metrics) {
+      for (const key of ["accuracy", "logLoss", "brier"] as const) {
+        expect(row.interval[key].low).toBeLessThanOrEqual(row[key]);
+        expect(row.interval[key].high).toBeGreaterThanOrEqual(row[key]);
+      }
+    }
+    const [neural, elo] = body.metrics;
+    expect(body.gaps!.logLoss.difference).toBeCloseTo(neural!.logLoss - elo!.logLoss, 6);
+    for (const gap of Object.values(body.gaps!)) {
+      expect(gap.low).toBeLessThanOrEqual(gap.difference);
+      expect(gap.high).toBeGreaterThanOrEqual(gap.difference);
+    }
+  });
+
+  test("gaps are null when the database has none, or only some, for the league", async () => {
+    edit("DELETE FROM metric_gaps WHERE league_id = 'nba' AND measure = 'brier'");
+    expect((await getOk<PerformanceResponse>("/api/leagues/nba/performance")).gaps).toBeNull();
+    edit("DELETE FROM metric_gaps WHERE league_id = 'nba'");
+    expect((await getOk<PerformanceResponse>("/api/leagues/nba/performance")).gaps).toBeNull();
   });
 
   test("testTo is the newest final test game and ignores scheduled games", async () => {

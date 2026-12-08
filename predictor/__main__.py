@@ -56,6 +56,33 @@ def _compare(neural: tuple[float, ...], baseline: tuple[float, ...], name: str) 
     return f"  neural vs {name}: " + ", ".join(parts)
 
 
+def format_intervals(
+    metric_rows: list[tuple[str, str, float, float, float, float, float, float]],
+    gap_rows: list[tuple[str, str, float, float, float]],
+) -> str:
+    """95% bootstrap intervals per model, then neural minus Elo with a verdict on each measure."""
+    lines = ["", "95% intervals over the test games (resampled with replacement)"]
+    lines.append(f"{'league':<8}{'model':<8}{'accuracy':>18}{'log loss':>18}{'brier':>18}")
+    for league, model, *bounds in metric_rows:
+        cells = "".join(
+            f"{f'{low:.4f} to {high:.4f}':>18}"
+            for low, high in zip(bounds[::2], bounds[1::2], strict=True)
+        )
+        lines.append(f"{league:<8}{model:<8}{cells}")
+    lines += ["", "neural minus Elo, same resampled games; 'unclear' means the interval holds 0"]
+    for league, measure, difference, low, high in gap_rows:
+        if low <= 0 <= high:
+            verdict = "unclear"
+        else:
+            better = (difference > 0) == (measure == "accuracy")
+            verdict = "neural better" if better else "Elo better"
+        label = measure.replace("_", " ")
+        lines.append(
+            f"{league:<8}{label:<10}{difference:>+9.4f}  ({low:+.4f} to {high:+.4f})  {verdict}"
+        )
+    return "\n".join(lines)
+
+
 def report(db_path: Path) -> str:
     """The stored test metrics as a table."""
     if not db_path.is_file():
@@ -64,7 +91,14 @@ def report(db_path: Path) -> str:
         rows = connection.execute(
             "SELECT league_id, model, games, accuracy, log_loss, brier FROM metrics ORDER BY rowid"
         ).fetchall()
-    return format_report(rows)
+        bounds = connection.execute(
+            "SELECT league_id, model, accuracy_low, accuracy_high, log_loss_low, log_loss_high,"
+            " brier_low, brier_high FROM metrics ORDER BY rowid"
+        ).fetchall()
+        gaps = connection.execute(
+            "SELECT league_id, measure, difference, low, high FROM metric_gaps ORDER BY rowid"
+        ).fetchall()
+    return format_report(rows) + "\n" + format_intervals(bounds, gaps)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

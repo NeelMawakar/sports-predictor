@@ -28,6 +28,7 @@ const TEAMS = [
 ] as const;
 
 type Probabilities = [home: number, draw: number, away: number];
+type Interval = { low: number; high: number };
 type Scored = { probabilities: Probabilities; outcome: 0 | 1 | 2 };
 
 /** Creates the database. Throws if anything already exists at the path. */
@@ -77,7 +78,12 @@ function fill(db: DatabaseSync, now: Date): void {
   );
   const insertRating = db.prepare("INSERT INTO ratings (team_id, game_id, date, elo) VALUES (?, ?, ?, ?)");
   const insertMetrics = db.prepare(
-    "INSERT INTO metrics (league_id, model, games, accuracy, log_loss, brier) VALUES (?, ?, ?, ?, ?, ?)",
+    `INSERT INTO metrics (league_id, model, games, accuracy, log_loss, brier, accuracy_low, accuracy_high,
+                          log_loss_low, log_loss_high, brier_low, brier_high)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertGap = db.prepare(
+    "INSERT INTO metric_gaps (league_id, measure, difference, low, high) VALUES (?, ?, ?, ?, ?)",
   );
   const insertCalibration = db.prepare(
     `INSERT INTO calibration (league_id, bucket_low, bucket_high, mean_predicted, observed, games)
@@ -173,7 +179,16 @@ function fill(db: DatabaseSync, now: Date): void {
     }
 
     insertMeta.run(`test_from_${league.id}`, testFrom!);
-    for (const [model, games] of Object.entries(scored)) insertMetrics.run(league.id, model, ...measure(games));
+    for (const [model, games] of Object.entries(scored)) {
+      const [count, accuracy, logLoss, brier] = measure(games);
+      const [a, l, b] = PER_GAME.map((value) => normalInterval(games.map(value))) as [Interval, Interval, Interval];
+      insertMetrics.run(league.id, model, count, accuracy, logLoss, brier, a.low, a.high, l.low, l.high, b.low, b.high);
+    }
+    PER_GAME.forEach((value, index) => {
+      const differences = scored.neural.map((game, i) => value(game) - value(scored.elo[i]!));
+      const { low, high } = normalInterval(differences);
+      insertGap.run(league.id, ["accuracy", "log_loss", "brier"][index]!, mean(differences), low, high);
+    });
     for (let bucket = 0; bucket < 10; bucket++) {
       const games = scored.neural.filter(({ probabilities: [home] }) => Math.min(9, Math.floor(home * 10)) === bucket);
       if (games.length === 0) continue;
@@ -215,6 +230,20 @@ function measure(games: Scored[]): [games: number, accuracy: number, logLoss: nu
     mean(games.map(({ probabilities: p, outcome }) => -Math.log(p[outcome]))),
     mean(games.map(({ probabilities: p, outcome }) => p.reduce((sum, q, i) => sum + (q - (i === outcome ? 1 : 0)) ** 2, 0))),
   ];
+}
+
+const PER_GAME: ((game: Scored) => number)[] = [
+  ({ probabilities: p, outcome }) => (p.indexOf(Math.max(...p)) === outcome ? 1 : 0),
+  ({ probabilities: p, outcome }) => -Math.log(p[outcome]!),
+  ({ probabilities: p, outcome }) => p.reduce((sum, q, i) => sum + (q - (i === outcome ? 1 : 0)) ** 2, 0),
+];
+
+/** A normal-approximation 95% interval for the mean. The real pipeline uses a bootstrap; this is sample data. */
+function normalInterval(values: number[]): Interval {
+  const center = mean(values);
+  const variance = values.reduce((sum, value) => sum + (value - center) ** 2, 0) / Math.max(1, values.length - 1);
+  const margin = 1.96 * Math.sqrt(variance / values.length);
+  return { low: center - margin, high: center + margin };
 }
 
 function mean(values: number[]): number {
