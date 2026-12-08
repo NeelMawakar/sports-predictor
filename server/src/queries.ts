@@ -174,8 +174,17 @@ export function getTeams(db: DatabaseSync, leagueId: string): TeamsResponse["tea
 }
 
 export function getPerformance(db: DatabaseSync, leagueId: string): PerformanceResponse {
+  const testFrom = requireMeta(db, `test_from_${leagueId}`);
+  const newest = first<{ testTo: string | null }>(
+    db,
+    `SELECT MAX(g.date) AS testTo FROM games g JOIN predictions p ON p.game_id = g.id
+     WHERE g.league_id = ? AND p.split = 'test' AND g.status = 'final'`,
+    leagueId,
+  );
   return {
-    testFrom: requireMeta(db, `test_from_${leagueId}`),
+    testFrom,
+    // The newest finished test game; the start date if the test split has none.
+    testTo: newest?.testTo ?? testFrom,
     metrics: all<Metrics>(db, `${SELECT_METRICS} WHERE league_id = ? ORDER BY ${METRICS_ORDER}`, leagueId).map(
       toMetrics,
     ),
