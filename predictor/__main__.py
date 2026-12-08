@@ -1,4 +1,4 @@
-"""Command line: `predictor download`, `build`, `validate` and `report`."""
+"""Command line: `predictor download`, `build`, `validate`, `tune` and `report`."""
 
 from __future__ import annotations
 
@@ -86,6 +86,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     validate.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     validate.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
+    tune = commands.add_parser(
+        "tune", help="choose each league's network settings by rolling validation and save them"
+    )
+    tune.add_argument(
+        "--league", nargs="+", action="extend", choices=list(LEAGUES), help="default: all"
+    )
+    tune.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    tune.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
     show = commands.add_parser("report", help="show the stored test metrics")
     for command in (build, show):
         command.add_argument("--db", type=Path, default=DB_PATH)
@@ -105,7 +113,11 @@ def main(argv: list[str] | None = None) -> int:
 
     # Imported here so that `report` starts without pandas.
     leagues = list(dict.fromkeys(args.league or LEAGUES))
-    if args.command == "validate":
+    if args.command == "tune":
+        from predictor.tuning import tune_leagues
+
+        tune_leagues(args.raw_dir, leagues, args.folds)
+    elif args.command == "validate":
         from predictor.rolling import validate
 
         print(validate(args.raw_dir, leagues, args.folds))

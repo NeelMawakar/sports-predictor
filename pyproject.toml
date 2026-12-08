@@ -26,7 +26,7 @@ predictor = "predictor.__main__:main"
 include = ["predictor*"]
 
 [tool.setuptools.package-data]
-predictor = ["schema.sql"]
+predictor = ["schema.sql", "tuned_params.json"]
 
 [tool.ruff]
 line-length = 100
