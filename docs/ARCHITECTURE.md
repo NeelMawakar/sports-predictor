@@ -23,10 +23,11 @@ Python does all the computing and writes one SQLite file. The server only reads 
 | `elo.py` | `run_elo(games, has_draws, params) -> EloResult` with pre-game ratings per game and post-game ratings per team |
 | `features.py` | `build_features(games, has_draws) -> DataFrame` with one row per game, indexed by game id |
 | `split.py` | `assign_splits(games) -> Series` of `train`, `validation`, `test` or `upcoming`, indexed by game id |
-| `model.py` | `train(...)` and `predict(...)`, a small Keras network per league with a softmax over home/away or home/draw/away |
+| `model.py` | `train(..., params, weights)` and `predict(...)`, a small Keras network per league with a softmax over home/away or home/draw/away. `NetworkParams` holds hidden layer sizes, L2 strength and a recency half-life in seasons (older training games count less; none by default). |
 | `evaluate.py` | `score(probs, outcomes) -> dict` with accuracy, log_loss and brier, plus `calibration(...)` |
 | `store.py` | `write_database(path, ...)`, which builds a new file from `schema.sql` and swaps it into place |
-| `__main__.py` | `predictor download`, `predictor build [--league nba ...]`, `predictor validate [--league nba ...] [--folds 3]`, `predictor report` |
+| `__main__.py` | `predictor download`, `predictor build [--league nba ...]`, `predictor validate [--league nba ...] [--folds 3]`, `predictor tune [--league nba ...]`, `predictor report` |
+| `tuning.py` | `predictor tune` picks each league's `NetworkParams` by the mean rolling-validation log loss: starting from the defaults it tries alternatives for one field at a time and keeps a change only if it lowers the loss by at least 0.0005. The choices are saved in `predictor/tuned_params.json` with the evidence, and `build` reads them, so a build does not search. The test split is never scored while tuning. |
 | `rolling.py` | `rolling_validation(league, games, folds, today) -> DataFrame` scores the network, Elo and the base rates on each of the last seasons of the training and validation splits. For a season scored, Elo settings and training use only seasons before the previous one, and early stopping and temperature use the previous season. `summarise(...)` gives the mean and spread over seasons, and neural minus Elo log loss per season. |
 
 Scoring details:

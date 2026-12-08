@@ -102,5 +102,6 @@ def tune_leagues(
         _, games = ingest.load_games(raw_dir, league_id)
         saved[league_id] = tune(LEAGUES[league_id], games, folds)
         log.info("%s: %s", league_id, saved[league_id])
-    path.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n")
+        # Saved after every league, so an interrupted run keeps what it finished.
+        path.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n")
     return saved

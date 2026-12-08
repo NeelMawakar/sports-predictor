@@ -1,0 +1,54 @@
+{
+  "epl": {
+    "default_log_loss": 0.96677,
+    "folds": 3,
+    "half_life": 5.0,
+    "hidden": [
+      64,
+      32
+    ],
+    "l2": 1e-05,
+    "log_loss": 0.95709
+  },
+  "mlb": {
+    "default_log_loss": 0.67721,
+    "folds": 3,
+    "half_life": null,
+    "hidden": [
+      16
+    ],
+    "l2": 0.0001,
+    "log_loss": 0.67645
+  },
+  "nba": {
+    "default_log_loss": 0.63169,
+    "folds": 3,
+    "half_life": null,
+    "hidden": [
+      16
+    ],
+    "l2": 0.0001,
+    "log_loss": 0.63088
+  },
+  "nfl": {
+    "default_log_loss": 0.65929,
+    "folds": 3,
+    "half_life": null,
+    "hidden": [
+      16
+    ],
+    "l2": 0.001,
+    "log_loss": 0.65172
+  },
+  "nhl": {
+    "default_log_loss": 0.65976,
+    "folds": 3,
+    "half_life": 2.0,
+    "hidden": [
+      32,
+      16
+    ],
+    "l2": 0.001,
+    "log_loss": 0.65848
+  }
+}
