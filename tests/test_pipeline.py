@@ -68,7 +68,15 @@ def test_build_writes_every_table(tmp_path, base_rate_model, capsys):
     with closing(sqlite3.connect(db_path)) as connection:
         tables = {
             name: pd.read_sql(f"SELECT * FROM {name}", connection)
-            for name in ("leagues", "games", "predictions", "ratings", "metrics", "calibration")
+            for name in (
+                "leagues",
+                "games",
+                "predictions",
+                "ratings",
+                "metrics",
+                "metric_gaps",
+                "calibration",
+            )
         }
         meta = dict(connection.execute("SELECT key, value FROM meta"))
     games, predictions = tables["games"], tables["predictions"]
@@ -102,6 +110,17 @@ def test_build_writes_every_table(tmp_path, base_rate_model, capsys):
         assert buckets["games"].sum() == count
         # The stand-in network is the home baseline, so their scores must match.
         assert metrics.loc[(league, "neural")].equals(metrics.loc[(league, "home")])
+
+    # Every interval holds its estimate, and the stand-in network is level with the home baseline.
+    for measure in ("accuracy", "log_loss", "brier"):
+        assert (tables["metrics"][f"{measure}_low"] <= tables["metrics"][measure] + 1e-9).all()
+        assert (tables["metrics"][f"{measure}_high"] >= tables["metrics"][measure] - 1e-9).all()
+    gaps = tables["metric_gaps"].set_index(["league_id", "measure"])
+    assert len(gaps) == 6
+    assert (gaps["low"] <= gaps["high"]).all()
+    neural_loss = metrics.loc[("nfl", "neural"), "log_loss"]
+    expected_gap = neural_loss - metrics.loc[("nfl", "elo"), "log_loss"]
+    assert gaps.loc[("nfl", "log_loss"), "difference"] == pytest.approx(expected_gap)
 
     # Recompute one stored metric from the stored predictions.
     joined = test[in_league & ~ties].merge(predictions, left_on="id", right_on="game_id")

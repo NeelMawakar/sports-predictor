@@ -49,7 +49,21 @@ CREATE TABLE metrics (                -- measured on the test split only
     accuracy REAL NOT NULL,
     log_loss REAL NOT NULL,
     brier REAL NOT NULL,
+    accuracy_low REAL NOT NULL,           -- 95% bootstrap intervals over the test games
+    accuracy_high REAL NOT NULL,
+    log_loss_low REAL NOT NULL,
+    log_loss_high REAL NOT NULL,
+    brier_low REAL NOT NULL,
+    brier_high REAL NOT NULL,
     PRIMARY KEY (league_id, model)
+);
+CREATE TABLE metric_gaps (            -- neural minus Elo on the same resampled games
+    league_id TEXT NOT NULL REFERENCES leagues(id),
+    measure TEXT NOT NULL CHECK (measure IN ('accuracy', 'log_loss', 'brier')),
+    difference REAL NOT NULL,
+    low REAL NOT NULL,
+    high REAL NOT NULL,
+    PRIMARY KEY (league_id, measure)
 );
 CREATE TABLE calibration (            -- neural model's home-win probability, test split
     league_id TEXT NOT NULL REFERENCES leagues(id),

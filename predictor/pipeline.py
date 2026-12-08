@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from predictor import ingest, model, store, tuning
+from predictor import ingest, intervals, model, store, tuning
 from predictor.elo import elo_probabilities, run_elo, tune_elo
 from predictor.evaluate import NO_OUTCOME, base_rates, calibration, outcome_classes, score
 from predictor.features import build_features
@@ -27,6 +27,7 @@ class LeagueResult:
     predictions: pd.DataFrame
     ratings: pd.DataFrame
     metrics: pd.DataFrame
+    gaps: pd.DataFrame
     calibration: pd.DataFrame
     test_from: str
 
@@ -77,6 +78,10 @@ def build_league(league: League, games: pd.DataFrame, today: date | None = None)
             for name, probs in probabilities.items()
         ]
     )
+    scored_probabilities = {name: probs[scored] for name, probs in probabilities.items()}
+    bounds, gaps = intervals.bootstrap(scored_probabilities, outcomes[scored])
+    metrics = metrics.merge(bounds, on="model")
+    gaps.insert(0, "league_id", league.id)
     buckets = calibration(neural[scored, 0], outcomes[scored] == 0)
     buckets.insert(0, "league_id", league.id)
     predictions = pd.DataFrame(
@@ -89,7 +94,7 @@ def build_league(league: League, games: pd.DataFrame, today: date | None = None)
         }
     )
     test_from = str(games["date"].to_numpy()[split == "test"].min())
-    return LeagueResult(predictions, elo.history, metrics, buckets, test_from)
+    return LeagueResult(predictions, elo.history, metrics, gaps, buckets, test_from)
 
 
 def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None = None) -> None:
@@ -119,6 +124,7 @@ def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None =
         predictions=combined([result.predictions for result in results]),
         ratings=combined([result.ratings for result in results]),
         metrics=combined([result.metrics for result in results]),
+        gaps=combined([result.gaps for result in results]),
         calibration=combined([result.calibration for result in results]),
         meta=meta,
     )
