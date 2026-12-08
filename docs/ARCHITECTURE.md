@@ -26,7 +26,8 @@ Python does all the computing and writes one SQLite file. The server only reads 
 | `model.py` | `train(...)` and `predict(...)`, a small Keras network per league with a softmax over home/away or home/draw/away |
 | `evaluate.py` | `score(probs, outcomes) -> dict` with accuracy, log_loss and brier, plus `calibration(...)` |
 | `store.py` | `write_database(path, ...)`, which builds a new file from `schema.sql` and swaps it into place |
-| `__main__.py` | `predictor download`, `predictor build [--league nba ...]`, `predictor report` |
+| `__main__.py` | `predictor download`, `predictor build [--league nba ...]`, `predictor validate [--league nba ...] [--folds 3]`, `predictor report` |
+| `rolling.py` | `rolling_validation(league, games, folds, today) -> DataFrame` scores the network, Elo and the base rates on each of the last seasons of the training and validation splits. For a season scored, Elo settings and training use only seasons before the previous one, and early stopping and temperature use the previous season. `summarise(...)` gives the mean and spread over seasons, and neural minus Elo log loss per season. |
 
 Scoring details:
 - NFL and MLB games can end tied although those leagues have no draw outcome. Ties count in the ratings but aren't trained on or scored.
