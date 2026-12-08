@@ -88,9 +88,12 @@ def load_params(league_id: str, path: Path = PARAMS_FILE) -> NetworkParams:
     saved = json.loads(path.read_text()).get(league_id)
     if saved is None:
         return DEFAULT_PARAMS
-    return NetworkParams(
-        hidden=tuple(saved["hidden"]), l2=float(saved["l2"]), half_life=saved["half_life"]
-    )
+    try:
+        return NetworkParams(
+            hidden=tuple(saved["hidden"]), l2=float(saved["l2"]), half_life=saved["half_life"]
+        )
+    except KeyError as error:
+        raise ValueError(f"{path} has no {error} for {league_id}; run `predictor tune`") from error
 
 
 def tune_leagues(

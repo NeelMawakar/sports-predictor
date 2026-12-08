@@ -84,6 +84,17 @@ def test_saved_parameters_are_read_back(tmp_path):
     assert tuning.load_params("nfl", path) == DEFAULT_PARAMS
 
 
+def test_a_saved_entry_missing_a_field_is_a_clear_error(tmp_path):
+    path = tmp_path / "params.json"
+    path.write_text(json.dumps({"nba": {"hidden": [16]}}))
+    with pytest.raises(ValueError, match="predictor tune"):
+        tuning.load_params("nba", path)
+
+
+def test_a_single_training_season_gets_equal_weights():
+    np.testing.assert_array_equal(model.recency_weights(np.array([2020, 2020]), 2.0), [1, 1])
+
+
 def test_the_saved_file_loads_for_every_league():
     for league in pipeline.LEAGUES:
         tuning.load_params(league)
