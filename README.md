@@ -31,6 +31,7 @@ python -m venv .venv
 .venv/bin/predictor download           # about 8 MB of game results
 .venv/bin/predictor build              # trains all five leagues, about 4 minutes
 .venv/bin/predictor report
+.venv/bin/predictor validate        # scores 3 past seasons separately, never the test split, about 4 minutes
 
 (cd web && npm ci && npm run build)
 (cd server && npm ci && npm run build && npm start)
