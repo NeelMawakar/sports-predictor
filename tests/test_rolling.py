@@ -105,3 +105,11 @@ def rolling_splits(games):
     from predictor.split import assign_splits
 
     return assign_splits(games, TODAY)
+
+
+def test_a_season_without_decided_games_is_skipped_not_scored(calls):
+    games = games_of()
+    games.loc[games["season"] == 2022, ["home_score", "away_score"]] = pd.NA
+    games.loc[games["season"] == 2022, "status"] = "scheduled"
+    result = rolling.rolling_validation(LEAGUES["nfl"], games, 3, TODAY)
+    assert result["season"].unique().tolist() == [2024]

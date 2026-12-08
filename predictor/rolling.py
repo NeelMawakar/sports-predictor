@@ -2,8 +2,9 @@
 
 One validation season is a small, noisy sample. Here the pipeline is run again once per recent
 season of the training and validation splits. For the season being scored, everything is fitted on
-earlier seasons only: Elo settings and the network's weights on the seasons before the previous
-one, and the early stopping point and temperature on the previous season.
+earlier seasons only: the network's weights on the seasons before the previous one, Elo settings
+on those and the previous season, and the early stopping point and temperature on the previous
+season.
 """
 
 from __future__ import annotations
@@ -30,14 +31,16 @@ MEASURES = ("accuracy", "log_loss", "brier")
 COLUMNS = ["league_id", "season", "model", "games", *MEASURES]
 
 
-def fold_seasons(games: pd.DataFrame, folds: int, today: date | None = None) -> list[int]:
+def fold_seasons(
+    games: pd.DataFrame, folds: int, today: date | None = None, has_draws: bool = False
+) -> list[int]:
     """The latest seasons of the training and validation splits that can be scored, oldest first.
 
     Each needs a season before it to stop training on and at least one before that to train on.
     The test split's seasons never appear.
     """
     split = assign_splits(games, today).loc[games["id"]].to_numpy()
-    outcomes = outcome_classes(games, has_draws=False)
+    outcomes = outcome_classes(games, has_draws)
     older = games[np.isin(split, ["train", "validation"]) & (outcomes != NO_OUTCOME)]
     seasons = sorted(int(season) for season in older["season"].unique())
     return seasons[max(len(seasons) - folds, 2) :] if len(seasons) > 2 else []
@@ -49,7 +52,7 @@ def rolling_validation(
     """Scores of the neural network, Elo and the base rates on each of the last `folds` seasons."""
     if folds < 1:
         raise ValueError("folds must be at least 1")
-    seasons = fold_seasons(games, folds, today)
+    seasons = fold_seasons(games, folds, today, league.has_draws)
     if not seasons:
         raise ValueError(f"{league.id}: too few seasons for rolling validation")
     classes = 3 if league.has_draws else 2
@@ -69,6 +72,8 @@ def rolling_validation(
         training = (split == "train") & has_outcome
         stopping = (split == "validation") & has_outcome
         scored = (split == "test") & has_outcome
+        if not (training.any() and stopping.any() and scored.any()):
+            raise ValueError(f"{league.id} {season}: no decided games to train, stop or score on")
 
         params = tune_elo(known, league.has_draws, splits)
         elo = run_elo(known, league.has_draws, params)
