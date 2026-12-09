@@ -36,6 +36,7 @@ python -m venv .venv
 .venv/bin/predictor build              # trains all five leagues, about 4 minutes; add --league nba to rebuild one and keep the rest
 .venv/bin/predictor report
 .venv/bin/predictor validate        # scores 3 past seasons separately, never the test split, about 4 minutes
+.venv/bin/predictor backtest       # walk-forward report over the last 3 seasons, test ones included: never use it to choose settings
 .venv/bin/predictor tune            # re-chooses network settings by rolling validation, about 30 minutes
 
 (cd web && npm ci && npm run build)
