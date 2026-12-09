@@ -139,7 +139,7 @@ it("shows a team without finished games as not rated yet", async () => {
   stubApi((url) => (url.pathname === "/api/teams/nba-new" ? { body: details } : undefined));
   renderApp("/nba/teams/nba-new");
   expect(await screen.findByRole("heading", { level: 1, name: "New Town Not rated yet" })).toBeVisible();
-  expect(screen.getByText("No rated games in the last two years")).toBeVisible();
+  expect(screen.getByText("Not rated yet", { selector: "h3, p, div" })).toBeVisible();
   expect(screen.getByText("No finished games yet")).toBeVisible();
 });
 

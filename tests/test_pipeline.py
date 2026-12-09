@@ -275,3 +275,12 @@ def test_an_unreadable_database_stops_a_partial_build_and_stays_put(tmp_path, ba
     # Building every league does not read the old file, so it can replace it.
     pipeline.build(Path("raw"), db_path, list(pipeline.LEAGUES), TODAY)
     assert "nfl" in read_all(db_path)["leagues"]["id"].tolist()
+
+
+def test_a_league_missing_from_the_old_database_is_simply_not_kept(tmp_path, base_rate_model):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl"], TODAY)
+    pipeline.build(Path("raw"), db_path, ["epl"], TODAY)
+    assert read_all(db_path)["leagues"]["id"].tolist() == ["nfl", "epl"]
+    pipeline.build(Path("raw"), db_path, ["nfl"], TODAY)
+    assert set(read_all(db_path)["meta"]) >= {"test_from_epl", "test_from_nfl"}
