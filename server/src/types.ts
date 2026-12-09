@@ -62,7 +62,7 @@ export type GamesResponse = { games: Game[]; total: number };
 export type TeamsResponse = { teams: (Team & { elo: number; lastPlayed: string })[] };
 export type PerformanceResponse = { testFrom: string; testTo: string; metrics: Metrics[]; gaps: Gaps | null; calibration: CalibrationBucket[] };
 export type TeamResponse = {
-  team: Team & { leagueId: string; elo: number };
+  team: Team & { leagueId: string; elo: number | null };
   history: { date: string; elo: number }[];
   games: Game[];
 };

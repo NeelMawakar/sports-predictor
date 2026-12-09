@@ -130,6 +130,19 @@ it("says so plainly when a baseline beats the neural network", async () => {
   expect(screen.getByRole("row", { name: "60–70% 65% 71% 321" })).toBeVisible();
 });
 
+it("shows a team without finished games as not rated yet", async () => {
+  const details: TeamResponse = {
+    team: { id: "nba-new", name: "New Town", abbreviation: "NEW", leagueId: "nba", elo: null },
+    history: [],
+    games: [],
+  };
+  stubApi((url) => (url.pathname === "/api/teams/nba-new" ? { body: details } : undefined));
+  renderApp("/nba/teams/nba-new");
+  expect(await screen.findByRole("heading", { level: 1, name: "New Town Not rated yet" })).toBeVisible();
+  expect(screen.getByText("No rated games in the last two years")).toBeVisible();
+  expect(screen.getByText("No finished games yet")).toBeVisible();
+});
+
 it("links ratings to a team page whose chart can be read with the keyboard", async () => {
   const team = { id: "nba-home", name: "Home Town", abbreviation: "HOM", elo: 1612.4 };
   const details: TeamResponse = {
