@@ -53,7 +53,7 @@ function TeamDetails({ team, history, games, hasDraws }: TeamResponse & { hasDra
         {history.length > 0 ? (
           <EloChart history={history} teamName={team.name} />
         ) : (
-          <Empty title="No rated games in the last two years" />
+          <Empty title={team.elo === null ? "Not rated yet" : "No rated games in the last two years"} />
         )}
       </section>
       <section aria-labelledby="results">

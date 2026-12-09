@@ -98,34 +98,58 @@ def build_league(league: League, games: pd.DataFrame, today: date | None = None)
 
 
 def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None = None) -> None:
-    """Build every league given and write them to a new database at `db_path`."""
+    """Build the leagues given and write them to a new database at `db_path`.
+
+    Leagues that are not given are copied over unchanged from the database already there, so
+    building one league does not drop the others. Building every league starts from scratch.
+    """
     if not leagues:
         raise ValueError("no leagues to build")
-    teams, games, results = [], [], []
-    meta = {}
+    kept = store.read_leagues(db_path, [league for league in LEAGUES if league not in leagues])
+    built: dict[str, dict[str, pd.DataFrame]] = {}
+    meta: dict[str, str] = {}
+    built_at = datetime.now(UTC).isoformat(timespec="seconds")
     for league_id in leagues:
         log.info("%s: building", league_id)
         league_teams, league_games = ingest.load_games(raw_dir, league_id)
         result = build_league(LEAGUES[league_id], league_games, today)
-        teams.append(league_teams)
-        games.append(league_games)
-        results.append(result)
+        built[league_id] = {
+            "leagues": pd.DataFrame([asdict(LEAGUES[league_id])]),
+            "teams": league_teams,
+            "games": league_games,
+            "predictions": result.predictions,
+            "ratings": result.ratings,
+            "metrics": result.metrics,
+            "metric_gaps": result.gaps,
+            "calibration": result.calibration,
+        }
         meta[f"test_from_{league_id}"] = result.test_from
-    meta["built_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+        meta[f"built_at_{league_id}"] = built_at
+    for league_id, tables in kept.items():
+        log.info("%s: kept from %s", league_id, db_path)
+        old = dict(zip(tables["meta"]["key"], tables["meta"]["value"], strict=True))
+        if f"test_from_{league_id}" not in old or "built_at" not in old:
+            raise store.StoreError(f"{db_path} has no build details for {league_id}; build all")
+        meta[f"test_from_{league_id}"] = old[f"test_from_{league_id}"]
+        # A database from before per-league times only has the time of its last build.
+        meta[f"built_at_{league_id}"] = old.get(f"built_at_{league_id}", old["built_at"])
+    meta["built_at"] = built_at
+    ordered = {**kept, **built}
+    order = [league_id for league_id in LEAGUES if league_id in ordered]
 
-    def combined(frames: list[pd.DataFrame]) -> pd.DataFrame:
-        return pd.concat(frames, ignore_index=True)
+    def combined(table: str) -> pd.DataFrame:
+        return pd.concat([ordered[league_id][table] for league_id in order], ignore_index=True)
 
     store.write_database(
         db_path,
-        leagues=pd.DataFrame([asdict(LEAGUES[league_id]) for league_id in leagues]),
-        teams=combined(teams),
-        games=combined(games),
-        predictions=combined([result.predictions for result in results]),
-        ratings=combined([result.ratings for result in results]),
-        metrics=combined([result.metrics for result in results]),
-        gaps=combined([result.gaps for result in results]),
-        calibration=combined([result.calibration for result in results]),
+        leagues=combined("leagues"),
+        teams=combined("teams"),
+        games=combined("games"),
+        predictions=combined("predictions"),
+        ratings=combined("ratings"),
+        metrics=combined("metrics"),
+        gaps=combined("metric_gaps"),
+        calibration=combined("calibration"),
         meta=meta,
     )
     log.info("wrote %s", db_path)
