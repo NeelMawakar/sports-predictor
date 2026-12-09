@@ -320,6 +320,19 @@ describe("GET /api/teams/:id", () => {
   });
 });
 
+describe("a team without finished games", () => {
+  test("is returned with no rating, no history and no results", async () => {
+    edit(`INSERT INTO teams VALUES ('nba-new', 'nba', 'New', 'NEW')`);
+    addGame("nba-next", "2026-10-01", { season: 2027, home: "nba-new" });
+    const body = await getOk<TeamResponse>("/api/teams/nba-new");
+    expect(body).toStrictEqual({
+      team: { id: "nba-new", name: "New", abbreviation: "NEW", leagueId: "nba", elo: null },
+      history: [],
+      games: [],
+    });
+  });
+});
+
 describe("not found", () => {
   test.each([
     "/api/leagues/xfl/games",

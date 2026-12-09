@@ -46,7 +46,7 @@ function TeamDetails({ team, history, games, hasDraws }: TeamResponse & { hasDra
     <>
       <title>{`${team.name} – Sports Predictor`}</title>
       <h1>
-        {team.name} <span className="muted">Elo {Math.round(team.elo)}</span>
+        {team.name} <span className="muted">{team.elo === null ? "Not rated yet" : `Elo ${Math.round(team.elo)}`}</span>
       </h1>
       <section aria-labelledby="history">
         <h2 id="history">Elo history</h2>
