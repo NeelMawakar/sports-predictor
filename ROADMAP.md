@@ -17,7 +17,6 @@ Nothing is queued; take the first item under Later.
 
 ## Deeper work
 
-- [ ] **Walk-forward backtest.** Retrain season by season as a live system would, and report each model's results over time.
 - [ ] **Bayesian ratings.** A state-space rating model that tracks uncertainty about each team, compared with Elo.
 - [ ] **Score model.** Predict score distributions, such as a Dixon-Coles model for soccer, and derive outcome probabilities from them.
 - [ ] **Ensemble.** Combine the models with weights learned only from earlier seasons, and show whether it beats the best single one.
@@ -27,6 +26,7 @@ Nothing is queued; take the first item under Later.
 
 ## Done
 
+- [x] Walk-forward backtest: `predictor backtest` retrains on earlier seasons only for each of the last N completed seasons, test-split ones included, and prints each model's accuracy, log loss and Brier score per season. It is a report that reads test seasons, never used to choose settings
 - [x] Partial builds: `predictor build --league nba` rebuilds only the named leagues and copies the others from the existing database. The database records `built_at_<league>` for each league; the API and app still show only the latest `built_at`, so they do not yet show a kept league's own age. If the old file cannot be read, the build stops and leaves it alone; building all leagues replaces it
 - [x] Teams without games: `/api/teams/:id` returns a team that has no finished games with `elo: null` and empty history and results, and the team page says "Not rated yet". Only an unknown team is a 404
 - [x] Confidence intervals: `predictor build` stores 95% bootstrap intervals for every test metric, and for the neural-minus-Elo gap on the same resampled games. `predictor report`, the API and the performance page show them. On the December 8 data, no league's accuracy gap to Elo excludes zero; log loss separates the models only in the NBA (network ahead) and the Premier League (Elo ahead)
