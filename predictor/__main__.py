@@ -1,4 +1,4 @@
-"""Command line: `predictor download`, `build`, `validate`, `scores`, `backtest`, `tune` and `report`."""
+"""Command line: `predictor download`, `build`, `validate`, `scores`, `backtest`, `tune`, `report`."""
 
 from __future__ import annotations
 
