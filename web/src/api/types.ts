@@ -72,7 +72,7 @@ export type PerformanceResponse = {
   calibration: CalibrationBucket[];
 };
 export type TeamResponse = {
-  team: Team & { leagueId: string; elo: number };
+  team: Team & { leagueId: string; elo: number | null };
   history: RatingPoint[];
   games: Game[];
 };

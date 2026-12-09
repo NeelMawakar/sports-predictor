@@ -238,12 +238,12 @@ export function getPerformance(db: DatabaseSync, leagueId: string): PerformanceR
   };
 }
 
-/** Returns undefined for an unknown team, and for one that has no rating yet. */
+/** Returns undefined for an unknown team. A team with no finished games has a null rating. */
 export function getTeam(db: DatabaseSync, teamId: string): TeamResponse | undefined {
   const team = first<TeamResponse["team"]>(
     db,
     `SELECT t.id, t.name, t.abbreviation, t.league_id AS leagueId, r.elo
-     FROM teams t JOIN ratings r ON r.team_id = t.id
+     FROM teams t LEFT JOIN ratings r ON r.team_id = t.id
      WHERE t.id = ? ORDER BY r.date DESC, r.game_id DESC LIMIT 1`,
     teamId,
   );

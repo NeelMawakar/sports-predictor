@@ -77,7 +77,7 @@ export function createApp({
 
   app.get("/api/teams/:id", (req, res: Response<TeamResponse>) => {
     const team = readDatabase((db) => getTeam(db, req.params.id));
-    if (!team) throw new HttpError(404, `No team "${req.params.id}" with completed games`);
+    if (!team) throw new HttpError(404, `No team "${req.params.id}"`);
     res.json(team);
   });
 
