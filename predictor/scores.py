@@ -205,10 +205,11 @@ def score_grids(fitted: ScoreModel, games: pd.DataFrame, max_goals: int = MAX_GO
 
     grid = poisson(lam_h)[:, :, None] * poisson(lam_a)[:, None, :]
     rho = fitted.rho
-    grid[:, 0, 0] *= 1 - lam_h * lam_a * rho
-    grid[:, 0, 1] *= 1 + lam_h * rho
-    grid[:, 1, 0] *= 1 + lam_a * rho
-    grid[:, 1, 1] *= 1 - rho
+    # Floored as in fitting, so extreme goal rates never give a negative probability.
+    grid[:, 0, 0] *= np.maximum(1 - lam_h * lam_a * rho, MIN_FACTOR)
+    grid[:, 0, 1] *= np.maximum(1 + lam_h * rho, MIN_FACTOR)
+    grid[:, 1, 0] *= np.maximum(1 + lam_a * rho, MIN_FACTOR)
+    grid[:, 1, 1] *= np.maximum(1 - rho, MIN_FACTOR)
     return grid / grid.sum(axis=(1, 2), keepdims=True)
 
 

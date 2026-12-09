@@ -90,6 +90,19 @@ def test_probabilities_sum_to_one():
     assert (probs >= 0).all()
 
 
+def test_extreme_goal_rates_never_give_negative_probabilities():
+    games = simulate(seed=4)
+    fitted = scores.fit(games, "2005-01-01", half_life=365)
+    extreme = fitted._replace(base=2.0, rho=0.2) if hasattr(fitted, "_replace") else None
+    if extreme is None:
+        import dataclasses
+
+        extreme = dataclasses.replace(fitted, base=2.0, rho=0.2)
+    grids = scores.score_grids(extreme, games)
+    assert (grids >= 0).all()
+    assert grids.sum(axis=(1, 2)) == pytest.approx(1.0)
+
+
 def test_stronger_home_side_is_favoured():
     games = simulate(seasons=20, seed=5)
     fitted = scores.fit(games, "2100-01-01", half_life=1e6)

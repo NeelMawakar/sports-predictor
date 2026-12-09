@@ -19,7 +19,7 @@ Nothing is queued; take the first item under Later.
 
 - [ ] **Walk-forward backtest.** Retrain season by season as a live system would, and report each model's results over time.
 - [ ] **Bayesian ratings.** A state-space rating model that tracks uncertainty about each team, compared with Elo.
-- [ ] **Score model.** Predict score distributions, such as a Dixon-Coles model for soccer, and derive outcome probabilities from them.
+- [ ] **Score model, rest.** Dixon-Coles exists for the Premier League as a report; it is not yet used in `build` or the app, and there is no score model for other sports.
 - [ ] **Ensemble.** Combine the models with weights learned only from earlier seasons, and show whether it beats the best single one.
 - [ ] **Season simulator.** Play out the rest of a season thousands of times for playoff and title chances, checked against past seasons.
 - [ ] **Simulator page.** Show those chances in the app, and let people fix a result to see what changes.
@@ -27,6 +27,7 @@ Nothing is queued; take the first item under Later.
 
 ## Done
 
+- [x] Dixon-Coles score model (Premier League): `predictor scores` fits Poisson attack and defence strengths with a low-score correction and time decay, derives home/draw/away probabilities, and scores it on rolling-validation seasons against Elo and the base rate. On those folds it lost to Elo in all three seasons on every measure, so it is not used in the app
 - [x] Partial builds: `predictor build --league nba` rebuilds only the named leagues and copies the others from the existing database. The database records `built_at_<league>` for each league; the API and app still show only the latest `built_at`, so they do not yet show a kept league's own age. If the old file cannot be read, the build stops and leaves it alone; building all leagues replaces it
 - [x] Teams without games: `/api/teams/:id` returns a team that has no finished games with `elo: null` and empty history and results, and the team page says "Not rated yet". Only an unknown team is a 404
 - [x] Confidence intervals: `predictor build` stores 95% bootstrap intervals for every test metric, and for the neural-minus-Elo gap on the same resampled games. `predictor report`, the API and the performance page show them. On the December 8 data, no league's accuracy gap to Elo excludes zero; log loss separates the models only in the NBA (network ahead) and the Premier League (Elo ahead)
