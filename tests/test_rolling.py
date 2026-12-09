@@ -113,3 +113,12 @@ def test_a_season_without_decided_games_is_skipped_not_scored(calls):
     games.loc[games["season"] == 2022, "status"] = "scheduled"
     result = rolling.rolling_validation(LEAGUES["nfl"], games, 3, TODAY)
     assert result["season"].unique().tolist() == [2024]
+
+
+def test_include_test_adds_completed_test_seasons_but_not_the_current_one():
+    games = games_of()
+    # 2027 is in progress; 2025 and 2026 are completed test seasons.
+    assert rolling.fold_seasons(games, 3, TODAY, include_test=True) == [2024, 2025, 2026]
+    assert rolling.fold_seasons(games, 3, TODAY) == [2023, 2024]
+    folds = rolling.make_folds(LEAGUES["nfl"], games, 2, TODAY, include_test=True)
+    assert [fold.season for fold in folds] == [2025, 2026]
