@@ -6,7 +6,7 @@ import os
 import sqlite3
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from contextlib import closing
 from importlib import resources
 from pathlib import Path
@@ -57,6 +57,47 @@ def write_database(
         _replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def read_leagues(path: Path, keep: Iterable[str]) -> dict[str, dict[str, pd.DataFrame]]:
+    """Return each table's rows for the leagues `keep` that the database at `path` holds.
+
+    The result maps a league id to its frames for leagues, teams, games, predictions, ratings,
+    metrics, metric_gaps and calibration, and its `meta` rows under the key "meta". A missing
+    file holds nothing. A file that is not a current database raises StoreError, because
+    keeping part of it would write a database that does not match the schema.
+    """
+    path = Path(path)
+    keep = list(keep)
+    if not keep or not path.is_file():
+        return {}
+    kept: dict[str, dict[str, pd.DataFrame]] = {}
+    try:
+        with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as connection:
+            present = {row[0] for row in connection.execute("SELECT id FROM leagues")}
+            for league in (league for league in keep if league in present):
+                by_league = {
+                    "leagues": "SELECT * FROM leagues WHERE id = ?1 ORDER BY rowid",
+                    "teams": "SELECT * FROM teams WHERE league_id = ?1 ORDER BY rowid",
+                    "games": "SELECT * FROM games WHERE league_id = ?1 ORDER BY rowid",
+                    "predictions": "SELECT p.* FROM predictions p JOIN games g ON g.id = p.game_id"
+                    " WHERE g.league_id = ?1 ORDER BY p.rowid",
+                    "ratings": "SELECT r.* FROM ratings r JOIN teams t ON t.id = r.team_id"
+                    " WHERE t.league_id = ?1 ORDER BY r.rowid",
+                    "metrics": "SELECT * FROM metrics WHERE league_id = ?1 ORDER BY rowid",
+                    "metric_gaps": "SELECT * FROM metric_gaps WHERE league_id = ?1 ORDER BY rowid",
+                    "calibration": "SELECT * FROM calibration WHERE league_id = ?1 ORDER BY rowid",
+                    "meta": "SELECT * FROM meta WHERE key IN ('built_at', 'test_from_' || ?1,"
+                    " 'built_at_' || ?1)",
+                }
+                kept[league] = {
+                    table: pd.read_sql_query(query, connection, params=(league,))
+                    for table, query in by_league.items()
+                }
+    except (sqlite3.Error, pd.errors.DatabaseError) as error:
+        message = f"Cannot keep leagues from {path} ({error}); build all leagues to replace it"
+        raise StoreError(message) from error
+    return kept
 
 
 def _replace(source: Path, target: Path) -> None:

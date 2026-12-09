@@ -81,7 +81,13 @@ def test_build_writes_every_table(tmp_path, base_rate_model, capsys):
         meta = dict(connection.execute("SELECT key, value FROM meta"))
     games, predictions = tables["games"], tables["predictions"]
     assert tables["leagues"]["id"].tolist() == ["nfl", "epl"]
-    assert set(meta) == {"built_at", "test_from_nfl", "test_from_epl"}
+    assert set(meta) == {
+        "built_at",
+        "test_from_nfl",
+        "test_from_epl",
+        "built_at_nfl",
+        "built_at_epl",
+    }
     assert meta["test_from_nfl"] == "2024-11-05"
     assert datetime.fromisoformat(meta["built_at"]).utcoffset() == timedelta(0)
 
@@ -197,3 +203,75 @@ def test_build_command_passes_the_chosen_leagues(monkeypatch):
     cli.main(["build", "--league", "nba", "epl"])
     cli.main(["build"])
     assert [call[2] for call in calls] == [["nba", "epl"], list(pipeline.LEAGUES)]
+
+
+def read_all(path):
+    with closing(sqlite3.connect(path)) as connection:
+        names = ("leagues", "teams", "games", "predictions", "ratings", "metrics", "metric_gaps")
+        tables = {n: pd.read_sql(f"SELECT * FROM {n}", connection) for n in names}
+        tables["meta"] = dict(connection.execute("SELECT key, value FROM meta"))
+    return tables
+
+
+def test_building_one_league_keeps_the_others(tmp_path, base_rate_model):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl", "epl"], TODAY)
+    before = read_all(db_path)
+    pipeline.build(Path("raw"), db_path, ["epl"], date(2026, 12, 2))
+    after = read_all(db_path)
+
+    def of_league(tables, name, league):
+        frame = tables[name]
+        if name == "leagues":
+            mask = frame["id"] == league
+        elif name == "predictions":
+            mask = frame["game_id"].str.startswith(league)
+        elif name == "ratings":
+            mask = frame["team_id"].str.startswith(league)
+        else:
+            mask = frame["league_id"] == league
+        return frame[mask].reset_index(drop=True)
+
+    for name in before:
+        if name != "meta":
+            pd.testing.assert_frame_equal(
+                of_league(before, name, "nfl"), of_league(after, name, "nfl")
+            )
+    assert after["leagues"]["id"].tolist() == ["nfl", "epl"]
+    assert len(after["metrics"]) == len(before["metrics"])
+    meta_before, meta_after = before["meta"], after["meta"]
+    assert meta_after["test_from_nfl"] == meta_before["test_from_nfl"]
+    assert meta_after["built_at_nfl"] == meta_before["built_at_nfl"]
+    assert meta_after["built_at_epl"] == meta_after["built_at"]
+
+
+def test_a_rebuilt_league_replaces_its_old_rows_and_order_is_stable(tmp_path, base_rate_model):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl"], TODAY)
+    pipeline.build(Path("raw"), db_path, ["epl"], TODAY)
+    pipeline.build(Path("raw"), db_path, ["nfl"], TODAY)
+    tables = read_all(db_path)
+    assert tables["leagues"]["id"].tolist() == ["nfl", "epl"]
+    assert tables["games"]["id"].is_unique
+    assert tables["metrics"]["league_id"].tolist() == ["nfl"] * 3 + ["epl"] * 3
+
+
+def test_a_database_without_per_league_times_keeps_its_build_time(tmp_path, base_rate_model):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl", "epl"], TODAY)
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("DELETE FROM meta WHERE key LIKE 'built_at_%'")
+        old = connection.execute("SELECT value FROM meta WHERE key = 'built_at'").fetchone()[0]
+    pipeline.build(Path("raw"), db_path, ["epl"], TODAY)
+    assert read_all(db_path)["meta"]["built_at_nfl"] == old
+
+
+def test_an_unreadable_database_stops_a_partial_build_and_stays_put(tmp_path, base_rate_model):
+    db_path = tmp_path / "predictor.db"
+    db_path.write_bytes(b"not a database" * 20)
+    with pytest.raises(pipeline.store.StoreError, match="build all leagues"):
+        pipeline.build(Path("raw"), db_path, ["epl"], TODAY)
+    assert db_path.read_bytes() == b"not a database" * 20
+    # Building every league does not read the old file, so it can replace it.
+    pipeline.build(Path("raw"), db_path, list(pipeline.LEAGUES), TODAY)
+    assert "nfl" in read_all(db_path)["leagues"]["id"].tolist()

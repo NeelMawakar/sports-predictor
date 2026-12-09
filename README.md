@@ -33,7 +33,7 @@ You need Python 3.12 or later and Node.js 24.16 or later.
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"      # on Windows: .venv\Scripts\pip
 .venv/bin/predictor download           # about 8 MB of game results
-.venv/bin/predictor build              # trains all five leagues, about 4 minutes
+.venv/bin/predictor build              # trains all five leagues, about 4 minutes; add --league nba to rebuild one and keep the rest
 .venv/bin/predictor report
 .venv/bin/predictor validate        # scores 3 past seasons separately, never the test split, about 4 minutes
 .venv/bin/predictor tune            # re-chooses network settings by rolling validation, about 30 minutes

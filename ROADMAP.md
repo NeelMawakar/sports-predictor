@@ -11,7 +11,6 @@ Nothing is queued; take the first item under Later.
 ## Later
 
 - [ ] **Teams without games.** A newly promoted team has no rating, so its page returns 404. Show the page with no rating instead.
-- [ ] **Partial builds.** `predictor build --league nba` replaces the whole database. Keep the other leagues.
 - [ ] **Starting pitchers.** Add them to the MLB features, if an openly licensed source has them before game time.
 - [ ] **Player statistics.** Add openly licensed player availability and form for the NBA.
 - [ ] **Explanations.** Show which features moved a prediction most.
@@ -29,6 +28,7 @@ Nothing is queued; take the first item under Later.
 
 ## Done
 
+- [x] Partial builds: `predictor build --league nba` rebuilds only the named leagues and copies the others from the existing database. The database records `built_at_<league>` for each league, so a league that was not rebuilt shows its own age. If the old file cannot be read, the build stops and leaves it alone; building all leagues replaces it
 - [x] Confidence intervals: `predictor build` stores 95% bootstrap intervals for every test metric, and for the neural-minus-Elo gap on the same resampled games. `predictor report`, the API and the performance page show them. On the December 8 data, no league's accuracy gap to Elo excludes zero; log loss separates the models only in the NBA (network ahead) and the Premier League (Elo ahead)
 - [x] Model tuning: `predictor tune` chooses network size, L2 and recency weighting per league by rolling validation and saves them in `predictor/tuned_params.json`. Mean rolling-validation log loss, on the same folds the settings were chosen on and so optimistic, improved by 0.0008 (NBA, MLB), 0.0013 (NHL), 0.0076 (NFL) and 0.0097 (Premier League), but on the test split the changes were mixed and small
 - [x] Rolling validation: `predictor validate` scores the models on each of the last 3 seasons before the test split and reports the mean and spread. It is a report; build still uses one validation season until model tuning uses it
