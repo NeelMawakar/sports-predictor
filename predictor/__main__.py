@@ -1,4 +1,4 @@
-"""Command line: `predictor download`, `build`, `validate`, `tune` and `report`."""
+"""Command line: `predictor download`, `build`, `validate`, `scores`, `tune` and `report`."""
 
 from __future__ import annotations
 
@@ -128,6 +128,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     tune.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     tune.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
+    scores = commands.add_parser(
+        "scores", help="Dixon-Coles score model against Elo, Premier League, validation seasons"
+    )
+    scores.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    scores.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
     show = commands.add_parser("report", help="show the stored test metrics")
     for command in (build, show):
         command.add_argument("--db", type=Path, default=DB_PATH)
@@ -146,11 +151,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # Imported here so that `report` starts without pandas.
-    leagues = list(dict.fromkeys(args.league or LEAGUES))
+    leagues = list(dict.fromkeys(getattr(args, "league", None) or LEAGUES))
     if args.command == "tune":
         from predictor.tuning import tune_leagues
 
         tune_leagues(args.raw_dir, leagues, args.folds)
+    elif args.command == "scores":
+        from predictor.scores import run
+
+        print(run(args.raw_dir, args.folds))
     elif args.command == "validate":
         from predictor.rolling import validate
 
