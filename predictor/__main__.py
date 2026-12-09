@@ -1,4 +1,4 @@
-"""Command line: `predictor download`, `build`, `validate`, `scores`, `tune` and `report`."""
+"""Command line: `predictor download`, `build`, `validate`, `scores`, `backtest`, `tune` and `report`."""
 
 from __future__ import annotations
 
@@ -120,6 +120,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     validate.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     validate.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
+    backtest = commands.add_parser(
+        "backtest",
+        help="walk-forward report over past seasons including test ones (never choose with it)",
+    )
+    backtest.add_argument(
+        "--league", nargs="+", action="extend", choices=list(LEAGUES), help="default: all"
+    )
+    backtest.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    backtest.add_argument("--seasons", type=int, default=3, help="seasons to score (default: 3)")
     tune = commands.add_parser(
         "tune", help="choose each league's network settings by rolling validation and save them"
     )
@@ -160,6 +169,10 @@ def main(argv: list[str] | None = None) -> int:
         from predictor.scores import run
 
         print(run(args.raw_dir, args.folds))
+    elif args.command == "backtest":
+        from predictor.backtest import run
+
+        print(run(args.raw_dir, leagues, args.seasons))
     elif args.command == "validate":
         from predictor.rolling import validate
 

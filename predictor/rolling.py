@@ -23,7 +23,7 @@ from predictor.evaluate import NO_OUTCOME, base_rates, outcome_classes, score
 from predictor.features import build_features
 from predictor.leagues import LEAGUES, League
 from predictor.model import DEFAULT_PARAMS, NetworkParams
-from predictor.split import assign_splits
+from predictor.split import assign_splits, completed_seasons
 
 log = logging.getLogger(__name__)
 
@@ -34,16 +34,27 @@ COLUMNS = ["league_id", "season", "model", "games", *MEASURES]
 
 
 def fold_seasons(
-    games: pd.DataFrame, folds: int, today: date | None = None, has_draws: bool = False
+    games: pd.DataFrame,
+    folds: int,
+    today: date | None = None,
+    has_draws: bool = False,
+    include_test: bool = False,
 ) -> list[int]:
-    """The latest seasons of the training and validation splits that can be scored, oldest first.
+    """The latest seasons that can be scored, oldest first.
 
     Each needs a season before it to stop training on and at least one before that to train on.
-    The test split's seasons never appear.
+    By default only the training and validation splits are used and the test split's seasons never
+    appear. With `include_test` (for the backtest, a report only) the completed test seasons count
+    too; a season still in progress never does.
     """
     split = assign_splits(games, today).loc[games["id"]].to_numpy()
     outcomes = outcome_classes(games, has_draws)
-    older = games[np.isin(split, ["train", "validation"]) & (outcomes != NO_OUTCOME)]
+    allowed = ["train", "validation"]
+    if include_test:
+        done = completed_seasons(games, today)
+        allowed.append("test")
+        split = np.where((split == "test") & ~games["season"].isin(done), "upcoming", split)
+    older = games[np.isin(split, allowed) & (outcomes != NO_OUTCOME)]
     seasons = sorted(int(season) for season in older["season"].unique())
     return seasons[max(len(seasons) - folds, 2) :] if len(seasons) > 2 else []
 
@@ -63,12 +74,19 @@ class Fold:
 
 
 def make_folds(
-    league: League, games: pd.DataFrame, folds: int = FOLDS, today: date | None = None
+    league: League,
+    games: pd.DataFrame,
+    folds: int = FOLDS,
+    today: date | None = None,
+    include_test: bool = False,
 ) -> list[Fold]:
-    """The folds for the last `folds` seasons before the test split, oldest first."""
+    """The folds for the last `folds` seasons before the test split, oldest first.
+
+    `include_test` lets the folds reach into the completed test seasons; see `fold_seasons`.
+    """
     if folds < 1:
         raise ValueError("folds must be at least 1")
-    seasons = fold_seasons(games, folds, today, league.has_draws)
+    seasons = fold_seasons(games, folds, today, league.has_draws, include_test)
     if not seasons:
         raise ValueError(f"{league.id}: too few seasons for rolling validation")
     result = []
