@@ -72,7 +72,8 @@ class BayesResult:
     """`pregame` is indexed by game id in the order of the games given: diff (home minus away mean
     including home advantage), variance (the two teams' variances added) and one probability
     column per class, `p_home`, `p_draw` (only with draws) and `p_away`. `teams` has the mean and
-    sd of each team's strength as of `as_of`, the latest game date, after the time update.
+    sd of each team's strength as of `as_of`, the latest game date, scheduled games included
+    (so a live league's sd includes random-walk growth up to then), after the time update.
     """
 
     pregame: pd.DataFrame
@@ -106,7 +107,7 @@ def _win_terms(t: float) -> tuple[float, float]:
     """The mean and variance correction for a win seen with standardised margin `t`."""
     # The ratio of the density to the cdf underflows far in the tail, where it tends to -t.
     if t < -30:
-        v = -t
+        v = -t  # the ratio tends to -t as t falls, so a win this surprising moves the mean by |t|
     else:
         v = _pdf(t) / _cdf(t)
     return v, v * (v + t)
