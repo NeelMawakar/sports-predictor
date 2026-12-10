@@ -53,8 +53,8 @@ describe("games", () => {
     const why = await within(await upcoming()).findByText("Why this prediction");
     const game = why.closest(".game")!;
     expect(why.closest("details")).not.toHaveAttribute("open");
-    expect(game).toHaveTextContent("Elo rating gap: 8 points towards Home Town");
-    expect(game).toHaveTextContent("Home side's rest: 3 points towards Away City");
+    expect(game).toHaveTextContent("Elo rating gap: raises Home Town’s win chance by 8 points");
+    expect(game).toHaveTextContent("Home side's rest: lowers Home Town’s win chance by 3 points");
     expect(game).not.toHaveTextContent("unknown_input");
     expect(game).not.toHaveTextContent("Postseason game");
   });

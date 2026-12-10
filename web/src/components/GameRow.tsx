@@ -75,7 +75,7 @@ function Reasons({ game }: { game: Game }) {
       <ul>
         {reasons.map(({ feature, label, side, points }) => (
           <li key={feature}>
-            {label}: <strong>{points} points</strong> towards {game[side].name}
+            {label}: <strong>{side === "home" ? "raises" : "lowers"} {game.home.name}’s win chance by {points} points</strong>
           </li>
         ))}
       </ul>
