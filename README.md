@@ -39,6 +39,8 @@ python -m venv .venv
 .venv/bin/predictor ensemble        # network and Elo blend, weights from earlier seasons only, about 8 minutes
 .venv/bin/predictor scores          # Dixon-Coles score model against Elo on the same Premier League validation seasons, seconds
 .venv/bin/predictor backtest       # walk-forward report over the last 3 seasons, test ones included: never use it to choose settings
+.venv/bin/predictor simulate --check  # season simulator against 3 past seasons, never the test split, about 1 minute; a single simulation of a test-split season is allowed but is a report only
+.venv/bin/predictor simulate --league epl --season 2024 --cutoff 2024-01-01   # playoff and title chances from a past date, seconds
 .venv/bin/predictor tune            # re-chooses network settings by rolling validation, about 30 minutes
 
 (cd web && npm ci && npm run build)
