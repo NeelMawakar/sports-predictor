@@ -202,11 +202,15 @@ def main(argv: list[str] | None = None) -> int:
         from predictor import simulate as simulator
 
         if args.check:
-            print(
-                simulator.run_check(
-                    args.raw_dir, leagues, args.seasons, args.simulations, args.seed
+            try:
+                print(
+                    simulator.run_check(
+                        args.raw_dir, leagues, args.seasons, args.simulations, args.seed
+                    )
                 )
-            )
+            except ValueError as error:
+                print(error, file=sys.stderr)
+                return 1
         else:
             if len(leagues) != 1 or args.season is None or args.cutoff is None:
                 print(
