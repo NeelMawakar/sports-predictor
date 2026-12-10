@@ -36,6 +36,7 @@ python -m venv .venv
 .venv/bin/predictor build              # trains all five leagues, about 4 minutes; add --league nba to rebuild one and keep the rest
 .venv/bin/predictor report
 .venv/bin/predictor validate        # scores 3 past seasons separately, never the test split, about 4 minutes
+.venv/bin/predictor ensemble        # network and Elo blend, weights from earlier seasons only, about 8 minutes
 .venv/bin/predictor scores          # Dixon-Coles score model against Elo on the same Premier League validation seasons, seconds
 .venv/bin/predictor backtest       # walk-forward report over the last 3 seasons, test ones included: never use it to choose settings
 .venv/bin/predictor tune            # re-chooses network settings by rolling validation, about 30 minutes
