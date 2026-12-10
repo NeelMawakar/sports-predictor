@@ -37,6 +37,7 @@ python -m venv .venv
 .venv/bin/predictor report
 .venv/bin/predictor validate        # scores 3 past seasons separately, never the test split, about 4 minutes
 .venv/bin/predictor ensemble        # network and Elo blend, weights from earlier seasons only, about 8 minutes
+.venv/bin/predictor bayes           # Bayesian team ratings with uncertainty against Elo, validation seasons only, about 2 minutes
 .venv/bin/predictor scores          # Dixon-Coles score model against Elo on the same Premier League validation seasons, seconds
 .venv/bin/predictor backtest       # walk-forward report over the last 3 seasons, test ones included: never use it to choose settings
 .venv/bin/predictor tune            # re-chooses network settings by rolling validation, about 30 minutes
