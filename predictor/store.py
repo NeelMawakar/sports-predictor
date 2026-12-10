@@ -32,6 +32,7 @@ def write_database(
     metrics: pd.DataFrame,
     gaps: pd.DataFrame,
     calibration: pd.DataFrame,
+    explanations: pd.DataFrame,
     meta: Mapping[str, object],
 ) -> None:
     """Build a new database and swap it into place; on error the old file is untouched."""
@@ -45,6 +46,7 @@ def write_database(
         "metrics": metrics,
         "metric_gaps": gaps,
         "calibration": calibration,
+        "explanations": explanations,
         "meta": pd.DataFrame({"key": list(meta), "value": [str(v) for v in meta.values()]}),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,9 +65,9 @@ def read_leagues(path: Path, keep: Iterable[str]) -> dict[str, dict[str, pd.Data
     """Return each table's rows for the leagues `keep` that the database at `path` holds.
 
     The result maps a league id to its frames for leagues, teams, games, predictions, ratings,
-    metrics, metric_gaps and calibration, and its `meta` rows under the key "meta". A missing
-    file holds nothing. A file that is not a current database raises StoreError, because
-    keeping part of it would write a database that does not match the schema.
+    metrics, metric_gaps, calibration and explanations, and its `meta` rows under the key
+    "meta". A missing file holds nothing. A file that is not a current database raises
+    StoreError, because keeping part of it would write a database that does not match the schema.
     """
     path = Path(path)
     keep = list(keep)
@@ -75,6 +77,10 @@ def read_leagues(path: Path, keep: Iterable[str]) -> dict[str, dict[str, pd.Data
     try:
         with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as connection:
             present = {row[0] for row in connection.execute("SELECT id FROM leagues")}
+            # Databases built before explanations existed hold none for the leagues they keep.
+            explained = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'explanations'"
+            ).fetchone()
             for league in (league for league in keep if league in present):
                 by_league = {
                     "leagues": "SELECT * FROM leagues WHERE id = ?1 ORDER BY rowid",
@@ -87,6 +93,11 @@ def read_leagues(path: Path, keep: Iterable[str]) -> dict[str, dict[str, pd.Data
                     "metrics": "SELECT * FROM metrics WHERE league_id = ?1 ORDER BY rowid",
                     "metric_gaps": "SELECT * FROM metric_gaps WHERE league_id = ?1 ORDER BY rowid",
                     "calibration": "SELECT * FROM calibration WHERE league_id = ?1 ORDER BY rowid",
+                    "explanations": "SELECT e.* FROM explanations e JOIN games g"
+                    " ON g.id = e.game_id WHERE g.league_id = ?1 ORDER BY e.rowid"
+                    if explained
+                    else "SELECT '' AS game_id, 0 AS rank, '' AS feature, 0.0 AS effect"
+                    " WHERE ?1 = '' AND 0",
                     "meta": "SELECT * FROM meta WHERE key IN ('built_at', 'test_from_' || ?1,"
                     " 'built_at_' || ?1)",
                 }

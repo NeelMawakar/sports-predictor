@@ -79,6 +79,14 @@ def tables():
                 "games": 10,
             }
         ),
+        "explanations": pd.DataFrame(
+            {
+                "game_id": ["nba-2", "nba-2"],
+                "rank": [1, 2],
+                "feature": ["elo_diff", "home_rest_days"],
+                "effect": [0.12, -0.03],
+            }
+        ),
         "meta": {"built_at": "2026-12-06T12:00:00Z"},
     }
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from predictor import ingest, intervals, model, store, tuning
+from predictor import explain, ingest, intervals, model, store, tuning
 from predictor.elo import elo_probabilities, run_elo, tune_elo
 from predictor.evaluate import NO_OUTCOME, base_rates, calibration, outcome_classes, score
 from predictor.features import build_features
@@ -29,6 +29,7 @@ class LeagueResult:
     metrics: pd.DataFrame
     gaps: pd.DataFrame
     calibration: pd.DataFrame
+    explanations: pd.DataFrame
     test_from: str
 
 
@@ -46,7 +47,8 @@ def build_league(league: League, games: pd.DataFrame, today: date | None = None)
     params = tune_elo(games, league.has_draws, splits)
     log.info("%s: %s", league.id, params)
     elo = run_elo(games, league.has_draws, params)
-    inputs = build_features(games, league.has_draws, params).to_numpy()
+    features = build_features(games, league.has_draws, params)
+    inputs = features.to_numpy()
 
     network = tuning.load_params(league.id)
     log.info("%s: %s", league.id, network)
@@ -93,8 +95,14 @@ def build_league(league: League, games: pd.DataFrame, today: date | None = None)
             "p_away": neural[predicted, -1],
         }
     )
+    shifts = explain.effects(
+        lambda rows: model.predict(trained, rows), inputs[predicted], inputs[training].mean(axis=0)
+    )
+    explanations = explain.top_reasons(
+        games["id"].to_numpy()[predicted].tolist(), shifts, list(features.columns)
+    )
     test_from = str(games["date"].to_numpy()[split == "test"].min())
-    return LeagueResult(predictions, elo.history, metrics, gaps, buckets, test_from)
+    return LeagueResult(predictions, elo.history, metrics, gaps, buckets, explanations, test_from)
 
 
 def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None = None) -> None:
@@ -122,6 +130,7 @@ def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None =
             "metrics": result.metrics,
             "metric_gaps": result.gaps,
             "calibration": result.calibration,
+            "explanations": result.explanations,
         }
         meta[f"test_from_{league_id}"] = result.test_from
         meta[f"built_at_{league_id}"] = built_at
@@ -150,6 +159,7 @@ def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None =
         metrics=combined("metrics"),
         gaps=combined("metric_gaps"),
         calibration=combined("calibration"),
+        explanations=combined("explanations"),
         meta=meta,
     )
     log.info("wrote %s", db_path)

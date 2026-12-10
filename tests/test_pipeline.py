@@ -76,6 +76,7 @@ def test_build_writes_every_table(tmp_path, base_rate_model, capsys):
                 "metrics",
                 "metric_gaps",
                 "calibration",
+                "explanations",
             )
         }
         meta = dict(connection.execute("SELECT key, value FROM meta"))
@@ -208,6 +209,7 @@ def test_build_command_passes_the_chosen_leagues(monkeypatch):
 def read_all(path):
     with closing(sqlite3.connect(path)) as connection:
         names = ("leagues", "teams", "games", "predictions", "ratings", "metrics", "metric_gaps")
+        names += ("explanations",)
         tables = {n: pd.read_sql(f"SELECT * FROM {n}", connection) for n in names}
         tables["meta"] = dict(connection.execute("SELECT key, value FROM meta"))
     return tables
@@ -224,7 +226,7 @@ def test_building_one_league_keeps_the_others(tmp_path, base_rate_model):
         frame = tables[name]
         if name == "leagues":
             mask = frame["id"] == league
-        elif name == "predictions":
+        elif name in ("predictions", "explanations"):
             mask = frame["game_id"].str.startswith(league)
         elif name == "ratings":
             mask = frame["team_id"].str.startswith(league)
@@ -284,3 +286,57 @@ def test_a_league_missing_from_the_old_database_is_simply_not_kept(tmp_path, bas
     assert read_all(db_path)["leagues"]["id"].tolist() == ["nfl", "epl"]
     pipeline.build(Path("raw"), db_path, ["nfl"], TODAY)
     assert set(read_all(db_path)["meta"]) >= {"test_from_epl", "test_from_nfl"}
+
+
+@pytest.fixture
+def elo_network(monkeypatch):
+    """A stand-in network whose home-win probability depends only on the Elo difference."""
+    monkeypatch.setattr(model, "train", lambda *args, **kw: args[4])  # the number of classes
+
+    def predict(classes, inputs):
+        home = 1 / (1 + np.exp(-inputs[:, 0] / 400))
+        rest = (1 - home) / (classes - 1)
+        return np.column_stack([home, *[rest] * (classes - 1)])
+
+    monkeypatch.setattr(model, "predict", predict)
+    monkeypatch.setattr(ingest, "load_games", league_data)
+
+
+def test_explanations_name_the_input_that_moved_each_prediction(tmp_path, elo_network):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl"], TODAY)
+    with closing(sqlite3.connect(db_path)) as connection:
+        reasons = pd.read_sql("SELECT * FROM explanations", connection)
+        predictions = pd.read_sql("SELECT * FROM predictions", connection)
+    assert not reasons.empty
+    assert set(reasons["game_id"]) <= set(predictions["game_id"])
+    assert set(reasons["feature"]) == {"elo_diff"}  # the only input the stand-in reads
+    assert (reasons["rank"] == 1).all()
+    merged = reasons.merge(predictions, on="game_id")
+    # Above-average Elo for the home side shifts the probability its way, and below-average away.
+    assert (merged["effect"].abs() > 0).all()
+    assert (
+        np.sign(merged["effect"]) == np.sign(merged["p_home"] - merged["p_home"].mean())
+    ).mean() > 0.9
+
+
+def test_a_kept_league_keeps_its_explanations(tmp_path, elo_network):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl", "epl"], TODAY)
+    before = read_all(db_path)["explanations"]
+    pipeline.build(Path("raw"), db_path, ["epl"], TODAY)
+    after = read_all(db_path)["explanations"]
+    nfl = lambda frame: frame[frame["game_id"].str.startswith("nfl")].reset_index(drop=True)  # noqa: E731
+    assert not nfl(before).empty
+    pd.testing.assert_frame_equal(nfl(before), nfl(after))
+
+
+def test_a_database_from_before_explanations_can_still_be_partly_rebuilt(tmp_path, elo_network):
+    db_path = tmp_path / "predictor.db"
+    pipeline.build(Path("raw"), db_path, ["nfl", "epl"], TODAY)
+    with closing(sqlite3.connect(db_path)) as connection, connection:
+        connection.execute("DROP TABLE explanations")
+    pipeline.build(Path("raw"), db_path, ["epl"], TODAY)
+    reasons = read_all(db_path)["explanations"]
+    assert not reasons["game_id"].str.startswith("nfl").any()
+    assert reasons["game_id"].str.startswith("epl").any()
