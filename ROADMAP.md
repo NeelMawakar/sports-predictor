@@ -18,13 +18,13 @@ Nothing is queued; take the first item under Later.
 
 - [ ] **Bayesian ratings.** A state-space rating model that tracks uncertainty about each team, compared with Elo.
 - [ ] **Score model, rest.** Dixon-Coles exists for the Premier League as a report; it is not yet used in `build` or the app, and there is no score model for other sports.
-- [ ] **Ensemble.** Combine the models with weights learned only from earlier seasons, and show whether it beats the best single one.
 - [ ] **Season simulator.** Play out the rest of a season thousands of times for playoff and title chances, checked against past seasons.
 - [ ] **Simulator page.** Show those chances in the app, and let people fix a result to see what changes.
 - [ ] **Drift monitoring.** Detect when a league's predictions lose calibration during a season.
 
 ## Done
 
+- [x] Ensemble: `predictor ensemble` blends the network and Elo as `w * network + (1 - w) * elo`, with `w` chosen on a 0.05 grid to minimise log loss on the earlier seasons' out-of-sample predictions only, and scores it on the next season (three scored seasons per league, training and validation splits only). Mean log loss over those seasons on the December 10 data: NBA 0.6308 against 0.6309 for the network and 0.6339 for Elo; NFL 0.6518 (network 0.6517); MLB 0.6763 (0.6765); NHL 0.6591 (network 0.6585); Premier League 0.9539 against 0.9569 for the network and 0.9571 for Elo. Everywhere but the Premier League the gap to the better single model is under 0.001, so it is not used in `build` or the app; the Premier League gain of 0.003 comes from three seasons and is not established
 - [x] Explanations: `build` stores, for every test and upcoming game, the three inputs that moved the network's home-win probability most, found by resetting each input to its training mean in turn. The API returns them as `reasons` on each game and the app shows them under "Why this prediction". Inputs overlap, so the shifts are a description of the network, not causes, and the app says so. No prediction or metric changed
 - [x] Dixon-Coles score model (Premier League): `predictor scores` fits Poisson attack and defence strengths with a low-score correction and time decay, derives home/draw/away probabilities, and scores it on rolling-validation seasons against Elo and the base rate. On those folds it lost to Elo in all three seasons on every measure, so it is not used in the app
 - [x] Walk-forward backtest: `predictor backtest` retrains on earlier seasons only for each of the last N completed seasons, test-split ones included, and prints each model's accuracy, log loss and Brier score per season. It is a report that reads test seasons, never used to choose settings
