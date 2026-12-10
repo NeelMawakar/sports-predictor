@@ -1,4 +1,4 @@
-"""Command line: download, build, validate, scores, backtest, ensemble, simulate, tune, report."""
+"""Command line: download, build, validate, scores, backtest, ensemble, bayes, simulate, tune."""
 
 from __future__ import annotations
 
@@ -137,6 +137,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     ensemble.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     ensemble.add_argument("--folds", type=int, default=4, help="seasons used (default: 4)")
+    bayes = commands.add_parser(
+        "bayes", help="Bayesian ratings with uncertainty against Elo, validation seasons only"
+    )
+    bayes.add_argument(
+        "--league", nargs="+", action="extend", choices=list(LEAGUES), help="default: all"
+    )
+    bayes.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    bayes.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
     simulate = commands.add_parser(
         "simulate",
         help="play out the rest of a past season with Elo (report), or --check against history",
@@ -237,6 +245,10 @@ def main(argv: list[str] | None = None) -> int:
         from predictor.backtest import run
 
         print(run(args.raw_dir, leagues, args.seasons))
+    elif args.command == "bayes":
+        from predictor.bayes import run as run_bayes
+
+        print(run_bayes(args.raw_dir, leagues, args.folds))
     elif args.command == "ensemble":
         from predictor.ensemble import run as run_ensemble
 
