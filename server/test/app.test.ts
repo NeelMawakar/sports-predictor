@@ -90,6 +90,7 @@ const game = {
   home: team,
   away: team,
   prediction: { home: number, draw: 0, away: number },
+  reasons: expect.any(Array),
 };
 const finalGame = { ...game, status: "final", homeScore: number, awayScore: number };
 const scheduledGame = { ...game, status: "scheduled", homeScore: null, awayScore: null };
@@ -164,6 +165,31 @@ describe("GET /api/leagues/:id/games", () => {
     const { games } = await getOk<GamesResponse>("/api/leagues/nba/games?limit=100");
     expect(games.find(({ id }) => id === "nba-new")).toMatchObject({ prediction: null, neutralSite: true });
     expect(games[0]?.neutralSite).toBe(false);
+  });
+
+  test("games carry their reasons, largest first, and none when none are stored", async () => {
+    addGame("nba-reasoned", TODAY);
+    addGame("nba-plain", TODAY);
+    edit(`INSERT INTO predictions VALUES ('nba-reasoned', 'upcoming', 0.7, 0, 0.3);
+          INSERT INTO explanations VALUES ('nba-reasoned', 2, 'home_rest_days', -0.04),
+                                          ('nba-reasoned', 1, 'elo_diff', 0.12)`);
+    const { games } = await getOk<GamesResponse>("/api/leagues/nba/games?limit=100");
+    expect(games.find(({ id }) => id === "nba-reasoned")?.reasons).toStrictEqual([
+      { feature: "elo_diff", effect: 0.12 },
+      { feature: "home_rest_days", effect: -0.04 },
+    ]);
+    expect(games.find(({ id }) => id === "nba-plain")?.reasons).toStrictEqual([]);
+  });
+
+  test("the games on a team page carry reasons too", async () => {
+    const { games } = await getOk<GamesResponse>("/api/leagues/nba/games?view=recent&limit=1");
+    const [latest] = games;
+    edit(`DELETE FROM explanations WHERE game_id = '${latest!.id}';
+          INSERT INTO explanations VALUES ('${latest!.id}', 1, 'neutral_site', -0.02)`);
+    const { games: teamGames } = await getOk<TeamResponse>(`/api/teams/${latest!.home.id}`);
+    expect(teamGames.find(({ id }) => id === latest!.id)?.reasons).toStrictEqual([
+      { feature: "neutral_site", effect: -0.02 },
+    ]);
   });
 
   test("draw probabilities are passed on", async () => {
