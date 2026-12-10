@@ -21,6 +21,7 @@ export function makeGame(overrides: Partial<Game> = {}): Game {
     homeScore: null,
     awayScore: null,
     prediction: { home: 0.634, draw: 0, away: 0.366 },
+    reasons: [],
     ...overrides,
   };
 }

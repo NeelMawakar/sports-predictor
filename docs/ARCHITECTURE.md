@@ -25,8 +25,9 @@ Python does all the computing and writes one SQLite file. The server only reads 
 | `split.py` | `assign_splits(games) -> Series` of `train`, `validation`, `test` or `upcoming`, indexed by game id |
 | `model.py` | `train(..., params, weights)` and `predict(...)`, a small Keras network per league with a softmax over home/away or home/draw/away. `NetworkParams` holds hidden layer sizes, L2 strength and a recency half-life in seasons (older training games count less; none by default). |
 | `evaluate.py` | `score(probs, outcomes) -> dict` with accuracy, log_loss and brier, plus `calibration(...)` |
+| `explain.py` | `effects(predict, inputs, typical) -> ndarray` gives, per game and input, the network's home-win probability minus the probability with that one input reset to its mean in the training games (`typical`, never from test games). `top_reasons(game_ids, shifts, names)` keeps the three largest by size, ignoring shifts under half a point, as rows of `game_id, rank, feature, effect` for the `explanations` table. Inputs are correlated, so effects do not add up and say what the network responds to, not what causes wins. Computed for the test and upcoming games `build` predicts; it changes no prediction or metric. |
 | `intervals.py` | `bootstrap(probabilities, outcomes, gap=("neural", "elo"), resamples=1000, seed) -> (intervals, gaps)` resamples the test games with replacement, the same resample for every model. `intervals` has a 95% percentile interval per model and measure; `gaps` has the first model's score minus the second's with its interval. Games are resampled one by one, so intervals ignore dependence between games and are somewhat narrow. The seed is fixed so a build is repeatable given the same predictions. |
-| `store.py` | `write_database(path, ...)`, which builds a new file from `schema.sql` and swaps it into place; `read_leagues(path, keep)`, which returns the stored rows of the leagues a partial build keeps |
+| `store.py` | `write_database(path, ...)` (tables include `explanations(game_id, rank, feature, effect)`), which builds a new file from `schema.sql` and swaps it into place; `read_leagues(path, keep)`, which returns the stored rows of the leagues a partial build keeps |
 | `__main__.py` | `predictor download`, `predictor build [--league nba ...]` (leagues not named are copied from the existing database; no `--league` builds all and starts fresh), `predictor validate [--league nba ...] [--folds 3]`, `predictor tune [--league nba ...]`, `predictor report` |
 | `tuning.py` | `predictor tune` picks each league's `NetworkParams` by the mean rolling-validation log loss: starting from the defaults it tries alternatives for one field at a time and keeps a change only if it lowers the loss by at least 0.0005. The choices are saved in `predictor/tuned_params.json` with the evidence, and `build` reads them, so a build does not search. The test split is never scored while tuning. |
 | `rolling.py` | `rolling_validation(league, games, folds, today) -> DataFrame` scores the network, Elo and the base rates on each of the last seasons of the training and validation splits. For a season scored, Elo settings and training use only seasons before the previous one, and early stopping and temperature use the previous season. `summarise(...)` gives the mean and spread over seasons, and neural minus Elo log loss per season. |
@@ -52,7 +53,9 @@ type Game = {
   date: string; neutralSite: boolean; status: "final" | "scheduled";
   home: Team; away: Team; homeScore: number | null; awayScore: number | null;
   prediction: Probabilities | null;
+  reasons: Reason[];  // largest effect first; empty if none were stored
 };
+type Reason = { feature: string; effect: number };  // effect: change in home-win probability, positive favours home
 type Interval = { low: number; high: number };
 type Metrics = {
   model: "neural" | "elo" | "home"; games: number; accuracy: number; logLoss: number; brier: number;

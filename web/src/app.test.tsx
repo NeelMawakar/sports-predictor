@@ -41,6 +41,31 @@ describe("games", () => {
     expect(await upcoming()).toHaveTextContent("No upcoming NBA games");
   });
 
+  it("explains a prediction in words and skips inputs it cannot name", async () => {
+    const reasons = [
+      { feature: "elo_diff", effect: 0.081 },
+      { feature: "home_rest_days", effect: -0.034 },
+      { feature: "unknown_input", effect: 0.5 },
+      { feature: "postseason", effect: 0.001 },
+    ];
+    stubApi(gamesFor("upcoming", () => ({ body: { games: [makeGame({ reasons })], total: 1 } })));
+    renderApp("/nba");
+    const why = await within(await upcoming()).findByText("Why this prediction");
+    const game = why.closest(".game")!;
+    expect(why.closest("details")).not.toHaveAttribute("open");
+    expect(game).toHaveTextContent("Elo rating gap: raises Home Town’s win chance by 8 points");
+    expect(game).toHaveTextContent("Home side's rest: lowers Home Town’s win chance by 3 points");
+    expect(game).not.toHaveTextContent("unknown_input");
+    expect(game).not.toHaveTextContent("Postseason game");
+  });
+
+  it("shows no explanation when a game has no reasons", async () => {
+    stubApi(gamesFor("upcoming", () => ({ body: { games: [makeGame()], total: 1 } })));
+    renderApp("/nba");
+    await within(await upcoming()).findByRole("listitem");
+    expect(screen.queryByText("Why this prediction")).toBeNull();
+  });
+
   it("loads more pages, and keeps earlier games when a page fails", async () => {
     const all = Array.from({ length: 12 }, (_, index) => makeGame({ id: `g${index}` }));
     let failures = 1;

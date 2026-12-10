@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { Game, Probabilities } from "../api/types";
 import { teamPath } from "../lib/paths";
 import { percentagesFor, resultOf } from "../lib/predictions";
+import { shownReasons } from "../lib/reasons";
 import { Verdict } from "./Verdict";
 
 type Props = { game: Game; hasDraws: boolean };
@@ -26,6 +27,7 @@ export function GameRow({ game, hasDraws }: Props) {
         {side("away")}
       </div>
       {game.prediction && <Probability game={game} prediction={game.prediction} hasDraws={hasDraws} />}
+      <Reasons game={game} />
       <p className="game-foot small">
         {result ? (
           <Verdict game={game} hasDraws={hasDraws} />
@@ -61,5 +63,26 @@ function Probability({ game, prediction, hasDraws }: Props & { prediction: Proba
         ))}
       </div>
     </>
+  );
+}
+
+function Reasons({ game }: { game: Game }) {
+  const reasons = shownReasons(game);
+  if (!game.prediction || reasons.length === 0) return null;
+  return (
+    <details className="reasons small">
+      <summary>Why this prediction</summary>
+      <ul>
+        {reasons.map(({ feature, label, side, points }) => (
+          <li key={feature}>
+            {label}: <strong>{side === "home" ? "raises" : "lowers"} {game.home.name}’s win chance by {points} points</strong>
+          </li>
+        ))}
+      </ul>
+      <p className="muted">
+        How far each input moved the home win chance from what an average value would give. Inputs overlap, so the
+        shifts don’t add up.
+      </p>
+    </details>
   );
 }

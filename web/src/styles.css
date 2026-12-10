@@ -152,6 +152,9 @@ main .game-list { min-width: 0; margin-top: 1.5rem; }
 .bar { display: flex; gap: 2px; height: 0.625rem; margin-top: 0.4375rem; }
 .bar span { flex-basis: 0; border-radius: 1px; }
 .percentages { display: flex; justify-content: space-between; margin-top: 0.1875rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.reasons { margin-top: 0.375rem; }
+.reasons summary { cursor: pointer; color: var(--link); }
+.reasons ul { margin-top: 0.25rem; padding-left: 1.125rem; }
 .game-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .verdict { display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.25rem; font-weight: 600; white-space: nowrap; }
 .verdict path { fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }

@@ -74,4 +74,11 @@ CREATE TABLE calibration (            -- neural model's home-win probability, te
     games INTEGER NOT NULL,
     PRIMARY KEY (league_id, bucket_low)
 );
+CREATE TABLE explanations (           -- largest input effects on each prediction, see explain.py
+    game_id TEXT NOT NULL REFERENCES games(id),
+    rank INTEGER NOT NULL,            -- 1 is the largest effect
+    feature TEXT NOT NULL,            -- a column of features.COLUMNS, or elo_diff and the like
+    effect REAL NOT NULL,             -- change in home-win probability; positive favours home
+    PRIMARY KEY (game_id, rank)
+);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- built_at, test_from_<league>

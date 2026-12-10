@@ -76,6 +76,9 @@ function fill(db: DatabaseSync, now: Date): void {
   const insertPrediction = db.prepare(
     "INSERT INTO predictions (game_id, split, p_home, p_draw, p_away) VALUES (?, ?, ?, ?, ?)",
   );
+  const insertReason = db.prepare(
+    "INSERT INTO explanations (game_id, rank, feature, effect) VALUES (?, 1, 'elo_diff', ?)",
+  );
   const insertRating = db.prepare("INSERT INTO ratings (team_id, game_id, date, elo) VALUES (?, ?, ?, ?)");
   const insertMetrics = db.prepare(
     `INSERT INTO metrics (league_id, model, games, accuracy, log_loss, brier, accuracy_low, accuracy_high,
@@ -154,7 +157,12 @@ function fill(db: DatabaseSync, now: Date): void {
             neutral ? 1 : 0,
             played ? "final" : "scheduled",
           );
-          if (isTest) insertPrediction.run(id, played ? "test" : "upcoming", ...neural);
+          if (isTest) {
+            insertPrediction.run(id, played ? "test" : "upcoming", ...neural);
+            // The made-up network differs from Elo only by its nudge, so that is its one reason.
+            const effect = (neural[0] ?? 0) - (eloProbabilities[0] ?? 0);
+            if (Math.abs(effect) >= 0.005) insertReason.run(id, effect);
+          }
           if (homeScore === null || awayScore === null) continue;
 
           const outcome = homeScore > awayScore ? 0 : homeScore === awayScore ? 1 : 2;

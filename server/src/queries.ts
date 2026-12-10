@@ -9,6 +9,7 @@ import type {
   Gaps,
   Metrics,
   PerformanceResponse,
+  Reason,
   TeamResponse,
   TeamsResponse,
 } from "./types.ts";
@@ -72,7 +73,25 @@ function requireMeta(db: DatabaseSync, key: string): string {
   return row.value;
 }
 
-function toGame(row: GameRow): Game {
+/** Games as the API shows them, with each game's reasons from the explanations table. */
+function toGames(db: DatabaseSync, rows: GameRow[]): Game[] {
+  const reasons = new Map<string, Reason[]>();
+  if (rows.length > 0) {
+    const marks = rows.map(() => "?").join(", ");
+    const found = all<{ gameId: string; feature: string; effect: number }>(
+      db,
+      `SELECT game_id AS gameId, feature, effect FROM explanations
+       WHERE game_id IN (${marks}) ORDER BY game_id, rank`,
+      ...rows.map((row) => row.id),
+    );
+    for (const { gameId, feature, effect } of found) {
+      reasons.set(gameId, [...(reasons.get(gameId) ?? []), { feature, effect }]);
+    }
+  }
+  return rows.map((row) => toGame(row, reasons.get(row.id) ?? []));
+}
+
+function toGame(row: GameRow, reasons: Reason[]): Game {
   return {
     id: row.id,
     leagueId: row.leagueId,
@@ -89,6 +108,7 @@ function toGame(row: GameRow): Game {
       row.pHome === null || row.pDraw === null || row.pAway === null
         ? null
         : { home: row.pHome, draw: row.pDraw, away: row.pAway },
+    reasons,
   };
 }
 
@@ -191,7 +211,7 @@ export function getGames(
     options.limit,
     options.offset,
   );
-  return { games: rows.map(toGame), total: count?.total ?? 0 };
+  return { games: toGames(db, rows), total: count?.total ?? 0 };
 }
 
 /** A team played in the latest season if its last rated game belongs to that season. */
@@ -260,12 +280,15 @@ export function getTeam(db: DatabaseSync, teamId: string): TeamResponse | undefi
        ORDER BY date, game_id`,
       teamId,
     ),
-    games: all<GameRow>(
+    games: toGames(
       db,
-      `${SELECT_GAMES}
-       WHERE g.status = 'final' AND (g.home_team_id = ?1 OR g.away_team_id = ?1)
-       ORDER BY g.date DESC, g.id DESC LIMIT ${TEAM_GAMES}`,
-      teamId,
-    ).map(toGame),
+      all<GameRow>(
+        db,
+        `${SELECT_GAMES}
+         WHERE g.status = 'final' AND (g.home_team_id = ?1 OR g.away_team_id = ?1)
+         ORDER BY g.date DESC, g.id DESC LIMIT ${TEAM_GAMES}`,
+        teamId,
+      ),
+    ),
   };
 }
