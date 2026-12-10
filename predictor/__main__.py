@@ -1,4 +1,4 @@
-"""Command line: download, build, validate, scores, backtest, ensemble, tune and report."""
+"""Command line: download, build, validate, scores, backtest, ensemble, simulate, tune, report."""
 
 from __future__ import annotations
 
@@ -137,6 +137,27 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     ensemble.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     ensemble.add_argument("--folds", type=int, default=4, help="seasons used (default: 4)")
+    simulate = commands.add_parser(
+        "simulate",
+        help="play out the rest of a past season with Elo (report), or --check against history",
+    )
+    simulate.add_argument(
+        "--league", nargs="+", action="extend", choices=list(LEAGUES), help="default: all (--check)"
+    )
+    simulate.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    simulate.add_argument("--season", type=int, help="a completed season, the year it ends in")
+    simulate.add_argument(
+        "--cutoff", help="YYYY-MM-DD inside the season; games from it on are played"
+    )
+    simulate.add_argument("--simulations", type=int, default=2000, help="default: 2000")
+    simulate.add_argument("--seed", type=int, default=0)
+    simulate.add_argument(
+        "--top", type=int, help="places counted in the top-N chance (default: quarter)"
+    )
+    simulate.add_argument(
+        "--check", action="store_true", help="compare with past training and validation seasons"
+    )
+    simulate.add_argument("--seasons", type=int, default=3, help="seasons to check (default: 3)")
     tune = commands.add_parser(
         "tune", help="choose each league's network settings by rolling validation and save them"
     )
@@ -177,6 +198,37 @@ def main(argv: list[str] | None = None) -> int:
         from predictor.scores import run
 
         print(run(args.raw_dir, args.folds))
+    elif args.command == "simulate":
+        from predictor import simulate as simulator
+
+        if args.check:
+            print(
+                simulator.run_check(
+                    args.raw_dir, leagues, args.seasons, args.simulations, args.seed
+                )
+            )
+        else:
+            if len(leagues) != 1 or args.season is None or args.cutoff is None:
+                print(
+                    "simulate needs exactly one --league, --season and --cutoff (or --check)",
+                    file=sys.stderr,
+                )
+                return 2
+            try:
+                print(
+                    simulator.run(
+                        args.raw_dir,
+                        leagues[0],
+                        args.season,
+                        args.cutoff,
+                        args.simulations,
+                        args.seed,
+                        args.top,
+                    )
+                )
+            except ValueError as error:
+                print(error, file=sys.stderr)
+                return 1
     elif args.command == "backtest":
         from predictor.backtest import run
 
