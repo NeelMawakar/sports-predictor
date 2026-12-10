@@ -4,6 +4,9 @@ export type Team = { id: string; name: string; abbreviation: string };
 
 export type Probabilities = { home: number; draw: number; away: number };
 
+/** An input that moved a prediction. `effect` is the change in home-win probability, -1 to 1. */
+export type Reason = { feature: string; effect: number };
+
 export type Game = {
   id: string;
   leagueId: string;
@@ -18,6 +21,8 @@ export type Game = {
   homeScore: number | null;
   awayScore: number | null;
   prediction: Probabilities | null;
+  /** Largest effects first; empty when none was stored. */
+  reasons: Reason[];
 };
 
 export type ModelId = "neural" | "elo" | "home";

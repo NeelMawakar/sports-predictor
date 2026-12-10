@@ -12,7 +12,6 @@ Nothing is queued; take the first item under Later.
 
 - [ ] **Starting pitchers.** Add them to the MLB features, if an openly licensed source has them before game time.
 - [ ] **Player statistics.** Add openly licensed player availability and form for the NBA.
-- [ ] **Explanations.** Show which features moved a prediction most.
 - [ ] **Container image.** One image that builds the data and serves the app, checked in CI.
 
 ## Deeper work
@@ -26,6 +25,7 @@ Nothing is queued; take the first item under Later.
 
 ## Done
 
+- [x] Explanations: `build` stores, for every test and upcoming game, the three inputs that moved the network's home-win probability most, found by resetting each input to its training mean in turn. The API returns them as `reasons` on each game and the app shows them under "Why this prediction". Inputs overlap, so the shifts are a description of the network, not causes, and the app says so. No prediction or metric changed
 - [x] Dixon-Coles score model (Premier League): `predictor scores` fits Poisson attack and defence strengths with a low-score correction and time decay, derives home/draw/away probabilities, and scores it on rolling-validation seasons against Elo and the base rate. On those folds it lost to Elo in all three seasons on every measure, so it is not used in the app
 - [x] Walk-forward backtest: `predictor backtest` retrains on earlier seasons only for each of the last N completed seasons, test-split ones included, and prints each model's accuracy, log loss and Brier score per season. It is a report that reads test seasons, never used to choose settings
 - [x] Partial builds: `predictor build --league nba` rebuilds only the named leagues and copies the others from the existing database. The database records `built_at_<league>` for each league; the API and app still show only the latest `built_at`, so they do not yet show a kept league's own age. If the old file cannot be read, the build stops and leaves it alone; building all leagues replaces it
