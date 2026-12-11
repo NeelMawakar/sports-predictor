@@ -11,7 +11,13 @@ import { useLeague } from "./Layout";
 const SHOWN = 10;
 const MAX_FIXED = 50;
 
+/** Chosen results belong to one league, so a league switch starts the page afresh. */
 export function SeasonPage() {
+  const league = useLeague();
+  return <Season key={league.id} />;
+}
+
+function Season() {
   const league = useLeague();
   const [fixed, setFixed] = useState<Record<string, Outcome>>({});
   const [shown, setShown] = useState(SHOWN);
@@ -71,11 +77,13 @@ export function SeasonPage() {
               prediction yet and {current.unpredictedGames === 1 ? "is" : "are"} left out.
             </p>
           )}
-          <p aria-live="polite" className="muted">
-            {count === 0
-              ? "No results chosen."
-              : `${count} ${count === 1 ? "result" : "results"} chosen; changes are against no results chosen.`}
-            {updating && " Updating…"}{" "}
+          <p className="muted">
+            <span aria-live="polite">
+              {count === 0
+                ? "No results chosen."
+                : `${count} ${count === 1 ? "result" : "results"} chosen; changes are in percentage points against no results chosen.`}
+              {updating && " Updating…"}
+            </span>{" "}
             {count > 0 && (
               <button type="button" className="button" onClick={() => setFixed({})}>
                 Clear chosen results
@@ -91,6 +99,7 @@ export function SeasonPage() {
       {current !== null && current.gamesLeft > 0 && (
         <section aria-labelledby="whatif">
           <h2 id="whatif">What if…</h2>
+          <p className="muted">The next 100 upcoming games are listed here; the table counts every unplayed game.</p>
           {games.state.status === "loading" && <Loading label="Loading games…" />}
           {games.state.status === "error" && (
             <ErrorNotice what="the upcoming games" error={games.state.error} onRetry={games.retry} />

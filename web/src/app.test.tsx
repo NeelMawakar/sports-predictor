@@ -241,6 +241,19 @@ describe("season simulator", () => {
     expect(screen.getByRole("row", { name: /Home Town.*50%.*80%/ })).toBeVisible();
   });
 
+  it("drops chosen results when the league changes", async () => {
+    const requests = stubApi((url) => {
+      if (url.pathname.endsWith("/season")) return { body: base };
+      return url.searchParams.get("view") === "upcoming" ? { body: { games: [makeGame()], total: 1 } } : undefined;
+    });
+    renderApp("/nba/season");
+    await userEvent.click(await screen.findByRole("button", { name: /HOM wins\s*63%/ }));
+    await screen.findByText(/1 result chosen/);
+    await userEvent.click(screen.getByRole("link", { name: "Premier League" }));
+    expect(await screen.findByText("No results chosen.")).toBeVisible();
+    expect(requests.filter((r) => r.url.includes("/leagues/epl/season")).every((r) => !r.url.includes("fix="))).toBe(true);
+  });
+
   it("offers a draw only where the league has them", async () => {
     stubApi((url) => {
       if (url.pathname.endsWith("/season")) return { body: season([row("epl-a", "A FC")], { leagueId: "epl", hasDraws: true }) };
