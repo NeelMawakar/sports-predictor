@@ -17,6 +17,7 @@ import { useRequest } from "../lib/useRequest";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "games", label: "Games" },
   { id: "ratings", label: "Ratings" },
+  { id: "season", label: "Season" },
   { id: "performance", label: "Performance" },
 ];
 

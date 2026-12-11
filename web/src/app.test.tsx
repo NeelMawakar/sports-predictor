@@ -191,3 +191,100 @@ it("links ratings to a team page whose chart can be read with the keyboard", asy
   await waitFor(() => expect(chart).toHaveAttribute("aria-valuetext", "Jan 3, 2026: 1600"));
   expect(screen.getByRole("row", { name: /vs\. Away City Won 99–98 Correct/ })).toBeVisible();
 });
+
+describe("season simulator", () => {
+  const row = (id: string, name: string, over: object = {}) => ({
+    team: { id, name, abbreviation: id.slice(-3).toUpperCase() },
+    points: 20,
+    gamesLeft: 5,
+    expectedPoints: 25.04,
+    pTitle: 0.5,
+    pTop: 0.8,
+    ...over,
+  });
+  const season = (teams: object[], over: object = {}) => ({
+    leagueId: "nba",
+    season: 2026,
+    simulations: 2000,
+    top: 1,
+    hasDraws: false,
+    gamesLeft: 5,
+    unpredictedGames: 0,
+    fixed: [],
+    teams,
+    ...over,
+  });
+  const base = season([row("nba-home", "Home Town"), row("nba-away", "Away City", { pTitle: 0.5, pTop: 0.2 })]);
+  const fixedReply = season(
+    [row("nba-home", "Home Town", { pTitle: 0.9, pTop: 1 }), row("nba-away", "Away City", { pTitle: 0.1, pTop: 0.004 })],
+    { fixed: [{ gameId: "nba-1", outcome: "home" }] },
+  );
+
+  it("shows the table and, after a result is chosen, the changes against none chosen", async () => {
+    const requests = stubApi((url) => {
+      if (url.pathname === "/api/leagues/nba/season") {
+        return { body: url.searchParams.get("fix") === "nba-1:home" ? fixedReply : base };
+      }
+      return url.searchParams.get("view") === "upcoming" ? { body: { games: [makeGame()], total: 1 } } : undefined;
+    });
+    renderApp("/nba/season");
+    expect(await screen.findByRole("row", { name: /Home Town.*50%.*80%/ })).toBeVisible();
+    const choice = await screen.findByRole("button", { name: /HOM wins\s*63%/ });
+    expect(choice).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(choice);
+    expect(await screen.findByRole("row", { name: /Home Town.*90% \+40.*100% \+20/ })).toBeVisible();
+    expect(screen.getByRole("row", { name: /Away City.*10% −40.*<1% −20/ })).toBeVisible();
+    expect(screen.getByText(/1 result chosen/)).toBeVisible();
+    expect(requests.some((r) => r.url.includes("fix=nba-1%3Ahome"))).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Clear chosen results" }));
+    expect(await screen.findByText("No results chosen.")).toBeVisible();
+    expect(screen.getByRole("row", { name: /Home Town.*50%.*80%/ })).toBeVisible();
+  });
+
+  it("offers a draw only where the league has them", async () => {
+    stubApi((url) => {
+      if (url.pathname.endsWith("/season")) return { body: season([row("epl-a", "A FC")], { leagueId: "epl", hasDraws: true }) };
+      return url.searchParams.get("view") === "upcoming"
+        ? { body: { games: [makeGame({ leagueId: "epl", prediction: { home: 0.45, draw: 0.28, away: 0.27 } })], total: 1 } }
+        : undefined;
+    });
+    renderApp("/epl/season");
+    expect(await screen.findByRole("button", { name: /^Draw\s*28%/ })).toBeVisible();
+  });
+
+  it("explains an empty league and a finished season", async () => {
+    stubApi((url) =>
+      url.pathname.endsWith("/season")
+        ? { body: season([], { season: null, gamesLeft: 0 }) }
+        : undefined,
+    );
+    renderApp("/nba/season");
+    expect(await screen.findByText("No season to simulate")).toBeVisible();
+  });
+
+  it("says when the season is over and when games are left out", async () => {
+    stubApi((url) =>
+      url.pathname.endsWith("/season")
+        ? { body: season([row("nba-home", "Home Town")], { gamesLeft: 0, unpredictedGames: 2 }) }
+        : undefined,
+    );
+    renderApp("/nba/season");
+    expect(await screen.findByText("The regular season is over")).toBeVisible();
+    expect(screen.getByText(/2 unplayed games have no prediction yet/)).toBeVisible();
+    expect(screen.queryByText("What if…")).not.toBeInTheDocument();
+  });
+
+  it("shows an error with a retry", async () => {
+    stubApi((url) => (url.pathname.endsWith("/season") ? { status: 500, body: { error: "Boom" } } : undefined));
+    renderApp("/nba/season");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the season simulation");
+  });
+
+  it("is a section in the league navigation", async () => {
+    stubApi((url) => (url.pathname.endsWith("/season") ? { body: season([row("nba-home", "Home Town")]) } : undefined));
+    renderApp("/nba");
+    await userEvent.click(await screen.findByRole("link", { name: "Season" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "NBA season" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Season" })).toHaveAttribute("aria-current", "true");
+  });
+});

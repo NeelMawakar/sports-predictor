@@ -2,7 +2,9 @@ import type {
   GamesResponse,
   GamesView,
   LeaguesResponse,
+  Outcome,
   PerformanceResponse,
+  SeasonResponse,
   TeamResponse,
   TeamsResponse,
 } from "./types";
@@ -64,5 +66,11 @@ export const api = {
     get<TeamsResponse>(`/leagues/${id(leagueId)}/teams`, signal),
   performance: (leagueId: string, signal: AbortSignal) =>
     get<PerformanceResponse>(`/leagues/${id(leagueId)}/performance`, signal),
+  season: (leagueId: string, fixed: Record<string, Outcome>, signal: AbortSignal) => {
+    const query = Object.entries(fixed)
+      .map(([gameId, outcome]) => `fix=${id(`${gameId}:${outcome}`)}`)
+      .join("&");
+    return get<SeasonResponse>(`/leagues/${id(leagueId)}/season${query ? `?${query}` : ""}`, signal);
+  },
   team: (teamId: string, signal: AbortSignal) => get<TeamResponse>(`/teams/${id(teamId)}`, signal),
 };

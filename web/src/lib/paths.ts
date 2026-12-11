@@ -1,4 +1,4 @@
-export type Section = "games" | "ratings" | "performance";
+export type Section = "games" | "ratings" | "season" | "performance";
 
 export function leaguePath(leagueId: string, section: Section = "games"): string {
   const base = `/${encodeURIComponent(leagueId)}`;
@@ -12,6 +12,6 @@ export function teamPath(leagueId: string, teamId: string): string {
 /** The section a path belongs to. Team pages hang off the ratings. */
 export function sectionOf(pathname: string): Section {
   const part = pathname.split("/")[2];
-  if (part === "performance") return "performance";
+  if (part === "performance" || part === "season") return part;
   return part === "ratings" || part === "teams" ? "ratings" : "games";
 }
