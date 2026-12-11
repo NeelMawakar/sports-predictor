@@ -8,7 +8,8 @@ In a window the home-win probabilities should add up to about the number of home
 
 is close to a standard normal if the probabilities are right and games are independent. A window
 is flagged when |z| exceeds a threshold set so that, for a perfectly calibrated league with this
-many windows, the chance of any flag is about 5% (a Bonferroni correction). A report only: it
+many windows, the chance of any flag is about 5% (a Bonferroni correction). Regular-season and
+postseason games share windows. A report only: it
 reads test games, so it is never used to choose settings.
 
 What it can and cannot see: it detects a shift in the overall home-win level that lasts about a
@@ -69,11 +70,12 @@ def window_z(p_home: np.ndarray, home_won: np.ndarray) -> float:
 
 def split_windows(count: int, size: int) -> list[slice]:
     """Consecutive windows of `size`; a short last window is kept if it has at least half of
-    `size`, and otherwise joins the one before it."""
+    `size`, and otherwise joins the one before it. A season with fewer than `size` games is one
+    window if it has at least half of `size`, and otherwise has none."""
     if size < 2:
         raise ValueError("window must be at least 2 games")
     if count < size:
-        return []
+        return [slice(0, count)] if count * 2 >= size else []
     full = count // size
     cuts = [slice(i * size, (i + 1) * size) for i in range(full)]
     rest = count - full * size
@@ -118,7 +120,9 @@ def check_league(
 
 def read_league(db_path: Path, league_id: str):
     """Test games with a home-or-not outcome, in date order. Ties without a class are skipped."""
-    with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as connection:
+    with closing(
+        sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
+    ) as connection:
         rows = connection.execute(
             "SELECT g.season, g.date, p.p_home, g.home_score > g.away_score FROM games g"
             " JOIN predictions p ON p.game_id = g.id"
@@ -146,7 +150,7 @@ def format_drift(results: list[LeagueDrift], window: int) -> str:
     for result in results:
         if not result.windows:
             lines.append(
-                f"{result.league_id}: fewer than {window} games in every season, no windows"
+                f"{result.league_id}: no season has {(window + 1) // 2} games, so no windows"
             )
             continue
         flagged = [w for w in result.windows if w.flagged]

@@ -31,7 +31,8 @@ def test_split_windows_keeps_a_long_remainder_and_folds_a_short_one():
         (200, 250),
     ]
     assert [(c.start, c.stop) for c in drift.split_windows(240, 100)] == [(0, 100), (100, 240)]
-    assert drift.split_windows(99, 100) == []
+    assert drift.split_windows(99, 100) == [slice(0, 99)]
+    assert drift.split_windows(49, 100) == []
     with pytest.raises(ValueError):
         drift.split_windows(10, 1)
 
@@ -69,6 +70,7 @@ def test_seasons_get_their_own_windows():
     assert {w.season for w in result.windows} == {1, 2, 3}
     assert all(w.games >= 100 for w in result.windows)
     assert drift.check_league("x", seasons, dates, p, won, window=10_000).windows == []
+    assert len(drift.check_league("x", seasons, dates, p, won, window=1000).windows) == 3
 
 
 def make_db(path, games):
@@ -123,6 +125,11 @@ def test_run_and_cli_messages(tmp_path, capsys):
         drift.run(path, ["b"])
     text = drift.run(path, ["a"])
     assert "a: 1 windows, 0 flagged" in text
+    nba = tmp_path / "nba.db"
+    make_db(nba, [("nba", 1, "2024-01-01", 3, 1, "test", 0.6)] * 4)
     assert main(["drift", "--db", str(tmp_path / "none.db")]) == 1
     assert "run `predictor build`" in capsys.readouterr().err
-    assert main(["drift", "--db", str(path), "--league", "nba", "--window", "1"]) == 1
+    assert main(["drift", "--db", str(nba), "--league", "nba", "--window", "1"]) == 1
+    assert "at least 2" in capsys.readouterr().err
+    (tmp_path / "bad.db").write_text("not a database")
+    assert main(["drift", "--db", str(tmp_path / "bad.db")]) == 1

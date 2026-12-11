@@ -209,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             print(run_drift(args.db, list(dict.fromkeys(args.league or LEAGUES)), args.window))
-        except (FileNotFoundError, ValueError) as error:
+        except (FileNotFoundError, ValueError, sqlite3.Error) as error:
             print(error, file=sys.stderr)
             return 1
         return 0
