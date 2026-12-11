@@ -179,6 +179,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     scores.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     scores.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
+    drift = commands.add_parser(
+        "drift", help="flag test-split windows where home-win calibration drifts (report)"
+    )
+    drift.add_argument(
+        "--league", nargs="+", action="extend", choices=list(LEAGUES), help="default: all"
+    )
+    drift.add_argument("--db", type=Path, default=DB_PATH)
+    drift.add_argument("--window", type=int, default=100, help="games per window (default: 100)")
     show = commands.add_parser("report", help="show the stored test metrics")
     for command in (build, show):
         command.add_argument("--db", type=Path, default=DB_PATH)
@@ -192,6 +200,16 @@ def main(argv: list[str] | None = None) -> int:
         try:
             print(report(args.db))
         except FileNotFoundError as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
+
+    if args.command == "drift":
+        from predictor.drift import run as run_drift
+
+        try:
+            print(run_drift(args.db, list(dict.fromkeys(args.league or LEAGUES)), args.window))
+        except (FileNotFoundError, ValueError) as error:
             print(error, file=sys.stderr)
             return 1
         return 0
