@@ -59,6 +59,34 @@ export type CalibrationBucket = {
   games: number;
 };
 
+export type Outcome = "home" | "draw" | "away";
+
+export type SeasonTeam = {
+  team: Team;
+  /** Table points from finished regular-season games. */
+  points: number;
+  gamesLeft: number;
+  expectedPoints: number;
+  pTitle: number;
+  pTop: number;
+};
+
+export type SeasonResponse = {
+  leagueId: string;
+  /** The latest regular season in the data, or null when the league has none. */
+  season: number | null;
+  simulations: number;
+  /** Number of places that count as the top of the table. */
+  top: number;
+  hasDraws: boolean;
+  /** Unplayed games that were simulated. */
+  gamesLeft: number;
+  /** Unplayed games left out because they have no stored prediction. */
+  unpredictedGames: number;
+  fixed: { gameId: string; outcome: Outcome }[];
+  teams: SeasonTeam[];
+};
+
 export type GamesView = "upcoming" | "recent";
 
 export type HealthResponse = { status: "ok"; builtAt: string };
