@@ -81,3 +81,26 @@ export type TeamResponse = {
   history: RatingPoint[];
   games: Game[];
 };
+
+export type Outcome = "home" | "draw" | "away";
+
+export type SeasonTeam = {
+  team: Team;
+  points: number;
+  gamesLeft: number;
+  expectedPoints: number;
+  pTitle: number;
+  pTop: number;
+};
+
+export type SeasonResponse = {
+  leagueId: string;
+  season: number | null;
+  simulations: number;
+  top: number;
+  hasDraws: boolean;
+  gamesLeft: number;
+  unpredictedGames: number;
+  fixed: { gameId: string; outcome: Outcome }[];
+  teams: SeasonTeam[];
+};

@@ -3,6 +3,7 @@ import { GamesPage } from "./pages/GamesPage";
 import { Layout } from "./pages/Layout";
 import { PerformancePage } from "./pages/PerformancePage";
 import { RatingsPage } from "./pages/RatingsPage";
+import { SeasonPage } from "./pages/SeasonPage";
 import { TeamPage } from "./pages/TeamPage";
 
 function NotFound() {
@@ -36,6 +37,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <GamesPage /> },
       { path: "ratings", element: <RatingsPage /> },
       { path: "teams/:teamId", element: <TeamPage /> },
+      { path: "season", element: <SeasonPage /> },
       { path: "performance", element: <PerformancePage /> },
       { path: "*", element: <NotFound /> },
     ],

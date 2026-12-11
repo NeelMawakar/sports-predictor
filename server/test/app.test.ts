@@ -563,6 +563,16 @@ describe("GET /api/leagues/:id/season", () => {
     expect((await get(url("nba", `${playoff.id}:home`))).status).toBe(400);
   });
 
+  test("a tied finished game is half a point each where there are no draws", async () => {
+    const before = await getOk<Season>(url("nba"));
+    addGame("nba-tied", "2026-01-10", { final: true, home: "nba-hbr", away: "nba-ced" });
+    edit("UPDATE games SET away_score = 100 WHERE id = 'nba-tied'");
+    const after = await getOk<Season>(url("nba"));
+    const pts = (s: Season, id: string) => s.teams.find((t) => t.team.id === id)!.points;
+    expect(pts(after, "nba-hbr") - pts(before, "nba-hbr")).toBe(0.5);
+    expect(pts(after, "nba-ced") - pts(before, "nba-ced")).toBe(0.5);
+  });
+
   test("can change the number of simulations", async () => {
     expect((await getOk<Season>("/api/leagues/nba/season?simulations=100")).simulations).toBe(100);
   });
