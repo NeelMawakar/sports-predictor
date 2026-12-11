@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import express, { type ErrorRequestHandler, type Express, type Response } from "express";
 import { DatabaseUnavailableError, type ReadDatabase } from "./db.ts";
+import { DEFAULT_SIMULATIONS, MAX_FIXED, MAX_SIMULATIONS, SimulationInputError, simulateSeason } from "./simulate.ts";
 import { getBuiltAt, getGames, getLeagues, getPerformance, getTeam, getTeams, leagueExists } from "./queries.ts";
 import type {
   ErrorResponse,
@@ -9,7 +10,9 @@ import type {
   GamesView,
   HealthResponse,
   LeaguesResponse,
+  Outcome,
   PerformanceResponse,
+  SeasonResponse,
   TeamResponse,
   TeamsResponse,
 } from "./types.ts";
@@ -75,6 +78,17 @@ export function createApp({
     res.json(readLeague(req.params.id, (db) => getPerformance(db, req.params.id)));
   });
 
+  app.get("/api/leagues/:id/season", (req, res: Response<SeasonResponse>) => {
+    const simulations = parseInteger("simulations", req.query.simulations, DEFAULT_SIMULATIONS, 100, MAX_SIMULATIONS);
+    const fixed = parseFixed(req.query.fix);
+    try {
+      res.json(readLeague(req.params.id, (db) => simulateSeason(db, req.params.id, fixed, simulations)));
+    } catch (error) {
+      if (error instanceof SimulationInputError) throw new HttpError(400, error.message);
+      throw error;
+    }
+  });
+
   app.get("/api/teams/:id", (req, res: Response<TeamResponse>) => {
     const team = readDatabase((db) => getTeam(db, req.params.id));
     if (!team) throw new HttpError(404, `No team "${req.params.id}"`);
@@ -132,6 +146,24 @@ function parseView(value: unknown): GamesView {
   if (value === undefined) return "upcoming";
   if (value === "upcoming" || value === "recent") return value;
   throw new HttpError(400, 'view must be "upcoming" or "recent"');
+}
+
+/** `fix=<game id>:<home|draw|away>`, repeated. Game ids may contain colons, so split at the last. */
+function parseFixed(value: unknown): Map<string, Outcome> {
+  const items = value === undefined ? [] : Array.isArray(value) ? value : [value];
+  if (items.length > MAX_FIXED) throw new HttpError(400, `fix can be given at most ${MAX_FIXED} times`);
+  const fixed = new Map<string, Outcome>();
+  for (const item of items) {
+    const cut = typeof item === "string" ? item.lastIndexOf(":") : -1;
+    const gameId = cut > 0 ? (item as string).slice(0, cut) : "";
+    const outcome = cut > 0 ? (item as string).slice(cut + 1) : "";
+    if (gameId === "" || (outcome !== "home" && outcome !== "draw" && outcome !== "away")) {
+      throw new HttpError(400, 'fix must look like "<game id>:home", "<game id>:draw" or "<game id>:away"');
+    }
+    if (fixed.has(gameId)) throw new HttpError(400, `Game "${gameId}" is fixed twice`);
+    fixed.set(gameId, outcome);
+  }
+  return fixed;
 }
 
 function parseInteger(name: string, value: unknown, fallback: number, min: number, max: number): number {

@@ -486,3 +486,115 @@ test("the seed script refuses to overwrite a file", () => {
   expect(() => seedDatabase(other, NOW)).toThrow(/already exists/);
   expect(() => seedDatabase(path, NOW)).toThrow(/already exists/);
 });
+
+describe("GET /api/leagues/:id/season", () => {
+  type Season = import("../src/types.ts").SeasonResponse;
+  const url = (league: string, ...fix: string[]) =>
+    `/api/leagues/${league}/season?` + fix.map((f) => `fix=${encodeURIComponent(f)}`).join("&");
+  const openGame = async (league = "nba") => {
+    const { games } = await getOk<GamesResponse>(`/api/leagues/${league}/games?view=upcoming&limit=100`);
+    return games[0]!;
+  };
+
+  test("gives each team's chances, and they add up", async () => {
+    const season = await getOk<Season>(url("nba"));
+    expect(season).toMatchObject({ leagueId: "nba", season: 2026, simulations: 2000, top: 2, hasDraws: false });
+    expect(season.teams).toHaveLength(8);
+    expect(season.gamesLeft).toBe(40);
+    expect(season.unpredictedGames).toBe(0);
+    const sum = (key: "pTitle" | "pTop" | "gamesLeft") => season.teams.reduce((total, t) => total + t[key], 0);
+    expect(sum("pTitle")).toBeCloseTo(1, 10);
+    expect(sum("pTop")).toBeCloseTo(2, 10);
+    expect(sum("gamesLeft")).toBe(80);
+    for (const t of season.teams) expect(t.expectedPoints).toBeGreaterThanOrEqual(t.points);
+    expect(season.teams.map((t) => t.expectedPoints)).toEqual(season.teams.map((t) => t.expectedPoints).toSorted((a, b) => b - a));
+  });
+
+  test("is repeatable", async () => {
+    expect(await getOk<Season>(url("nba"))).toStrictEqual(await getOk<Season>(url("nba")));
+  });
+
+  test("a fixed result moves only the two teams' expected points, by what the game was worth", async () => {
+    const game = await openGame();
+    const before = await getOk<Season>(url("nba"));
+    const after = await getOk<Season>(url("nba", `${game.id}:home`));
+    expect(after.fixed).toStrictEqual([{ gameId: game.id, outcome: "home" }]);
+    const find = (s: Season, id: string) => s.teams.find((t) => t.team.id === id)!;
+    const pHome = game.prediction!.home;
+    // Same random draws, so the shift is exact: a home win is 1 point instead of the chance of one.
+    expect(find(after, game.home.id).expectedPoints - find(before, game.home.id).expectedPoints).toBeCloseTo(1 - pHome, 1);
+    expect(find(after, game.away.id).expectedPoints).toBeLessThan(find(before, game.away.id).expectedPoints);
+    for (const t of before.teams.filter((t) => t.team.id !== game.home.id && t.team.id !== game.away.id)) {
+      expect(find(after, t.team.id).expectedPoints).toBe(t.expectedPoints);
+    }
+  });
+
+  test("with every game fixed the table is certain", async () => {
+    const all = await getOk<GamesResponse>("/api/leagues/nba/games?view=upcoming&limit=100");
+    const games = all.games.filter((g) => g.seasonType === "regular");
+    const season = await getOk<Season>(url("nba", ...games.map((g) => `${g.id}:home`)));
+    for (const t of season.teams) {
+      const homeGames = games.filter((g) => g.home.id === t.team.id).length;
+      expect(t.expectedPoints).toBe(t.points + homeGames);
+    }
+    expect(season.teams.reduce((total, t) => total + t.pTitle, 0)).toBeCloseTo(1, 10);
+  });
+
+  test("counts a draw as one point each in a league with draws", async () => {
+    const game = await openGame("epl");
+    const before = await getOk<Season>(url("epl"));
+    const after = await getOk<Season>(url("epl", `${game.id}:draw`));
+    expect(before.hasDraws).toBe(true);
+    const home = (s: Season) => s.teams.find((t) => t.team.id === game.home.id)!.expectedPoints;
+    expect(home(after) - home(before)).toBeCloseTo(1 - (3 * game.prediction!.home + game.prediction!.draw), 1);
+  });
+
+  test("leaves out unplayed games that have no prediction", async () => {
+    edit("DELETE FROM predictions WHERE game_id IN (SELECT id FROM games WHERE status = 'scheduled' AND season_type = 'regular' AND league_id = 'nba' LIMIT 5)");
+    const season = await getOk<Season>(url("nba"));
+    expect(season.gamesLeft).toBe(35);
+    expect(season.unpredictedGames).toBe(5);
+  });
+
+  test("ignores the postseason", async () => {
+    const all = await getOk<GamesResponse>("/api/leagues/nba/games?view=upcoming&limit=100");
+    const playoff = all.games.find((g) => g.seasonType === "postseason")!;
+    expect((await getOk<Season>(url("nba"))).gamesLeft).toBe(40);
+    expect((await get(url("nba", `${playoff.id}:home`))).status).toBe(400);
+  });
+
+  test("can change the number of simulations", async () => {
+    expect((await getOk<Season>("/api/leagues/nba/season?simulations=100")).simulations).toBe(100);
+  });
+
+  test("rejects requests it cannot answer", async () => {
+    const game = await openGame();
+    const final = (await getOk<GamesResponse>("/api/leagues/nba/games?view=recent&limit=1")).games[0]!;
+    const bad = [
+      url("nba", "nba-nonexistent:home"),
+      url("nba", final.id + ":home"),
+      url("nba", `${game.id}:draw`),
+      url("nba", `${game.id}:sideways`),
+      url("nba", game.id),
+      url("nba", `${game.id}:home`, `${game.id}:away`),
+      url("nba", ...Array.from({ length: 51 }, (_, i) => `g${i}:home`)),
+      "/api/leagues/nba/season?simulations=99",
+      "/api/leagues/nba/season?simulations=5001",
+      "/api/leagues/nba/season?simulations=x",
+    ];
+    for (const path of bad) {
+      const response = await get(path);
+      expect(response.status, path).toBe(400);
+      expect(response.body.error).toEqual(expect.any(String));
+    }
+    expect((await get("/api/leagues/zzz/season")).status).toBe(404);
+  });
+
+  test("a league with no regular-season games gets an empty table", async () => {
+    for (const table of ["explanations", "ratings", "predictions"]) {
+      edit(`DELETE FROM ${table} WHERE game_id IN (SELECT id FROM games WHERE league_id = 'epl')`);
+    }
+    edit("DELETE FROM games WHERE league_id = 'epl'");
+    expect(await getOk<Season>(url("epl"))).toMatchObject({ season: null, teams: [], gamesLeft: 0, hasDraws: true });
+  });
+});
