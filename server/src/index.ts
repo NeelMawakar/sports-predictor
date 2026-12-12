@@ -29,3 +29,8 @@ const server = app.listen(port, host, (error) => {
   console.log(`Listening on http://${host.includes(":") ? `[${host}]` : host}:${actualPort}`);
   console.log(`Database: ${databasePath}${existsSync(databasePath) ? "" : " (not found yet)"}`);
 });
+
+// In a container node is PID 1, which ignores these signals unless handled.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => server.close(() => process.exit(0)));
+}

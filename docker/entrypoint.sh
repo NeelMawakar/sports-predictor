@@ -6,18 +6,27 @@ set -eu
 cd /app
 db=data/predictor.db
 
+# As PID 1 this shell would ignore SIGTERM, so a stop during a long build would
+# wait for the kill. Run the build in the background and pass signals on.
+build_data() {
+  [ -w data ] || { echo "/app/data is not writable by uid $(id -u); chown the volume or use --user" >&2; exit 1; }
+  "$@" &
+  child=$!
+  trap 'kill -TERM "$child" 2>/dev/null; wait "$child"; exit 143' TERM INT
+  wait "$child"
+  trap - TERM INT
+}
+
 case "${1:-serve}" in
   serve)
     if [ ! -f "$db" ]; then
-      echo "No database yet: downloading data and training (about 5 minutes)..."
-      predictor download
-      predictor build
+      echo "No database yet: downloading data and training (several minutes)..."
+      build_data sh -c 'predictor download && predictor build'
     fi
     exec node server/dist/index.js
     ;;
   build)
-    predictor download --refresh
-    predictor build
+    build_data sh -c 'predictor download --refresh && predictor build'
     ;;
   *)
     exec "$@"

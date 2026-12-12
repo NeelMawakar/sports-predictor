@@ -72,3 +72,21 @@ def test_entrypoint_is_valid_shell_and_builds_only_when_missing():
 def test_dockerfile_makes_the_entrypoint_executable():
     # The checked-in file mode does not matter: the Dockerfile sets it.
     assert "chmod +x /usr/local/bin/entrypoint.sh" in DOCKERFILE
+
+
+def test_volume_is_chowned_before_dropping_privileges():
+    assert DOCKERFILE.index("chown app /app/data") < DOCKERFILE.index("USER app")
+
+
+def test_healthcheck_uses_health_endpoint_and_port():
+    assert "/api/health" in DOCKERFILE and "process.env.PORT" in DOCKERFILE
+
+
+def test_entrypoint_forwards_signals_and_checks_the_volume_is_writable():
+    text = ENTRYPOINT.read_text()
+    assert "trap" in text and "TERM" in text
+    assert "[ -w data ]" in text
+
+
+def test_server_stops_on_sigterm():
+    assert "SIGTERM" in (ROOT / "server" / "src" / "index.ts").read_text()

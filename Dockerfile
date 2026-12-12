@@ -1,8 +1,8 @@
 # One image that builds the data and serves the app.
 #   docker build -t sports-predictor .
 #   docker run -p 4000:4000 -v sports-predictor-data:/app/data sports-predictor
-# The first start downloads the open datasets and trains the models (about
-# 5 minutes) into the /app/data volume; later starts reuse it.
+# The first start downloads the open datasets and trains the models (several
+# minutes) into the /app/data volume; later starts reuse it.
 
 FROM node:24-slim AS web
 WORKDIR /app/web
@@ -37,7 +37,7 @@ USER app
 ENV HOST=0.0.0.0 PORT=4000 TF_CPP_MIN_LOG_LEVEL=2
 VOLUME /app/data
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=600s \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=1800s \
     CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["serve"]
