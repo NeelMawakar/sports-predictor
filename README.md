@@ -53,6 +53,15 @@ Then open http://localhost:4000.
 
 To try the app without training anything, run `npm run seed -- ../data/predictor.db` in `server/`. It creates a small database of made-up sample data.
 
+## Running it in a container
+
+```bash
+docker build -t sports-predictor .
+docker run -p 4000:4000 -v sports-predictor-data:/app/data sports-predictor
+```
+
+Then open http://localhost:4000. The first start finds no database in the volume, downloads the open datasets and trains the models (several minutes, about 3 on one test machine, and the port is not open until it finishes); later starts reuse the volume. `docker run ... sports-predictor build` re-downloads and rebuilds everything, and any other command runs as given, for example `docker run --rm -v sports-predictor-data:/app/data sports-predictor predictor report`. The image runs as a non-root user (a bind-mounted data folder must be writable by it, or use `--user`) and holds no data or trained models. It is about 4 GB, mostly TensorFlow. Nothing in CI builds it yet.
+
 ## Tests
 
 ```bash
