@@ -1,3 +1,5 @@
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -190,11 +192,84 @@ def test_choose_half_life_uses_only_earlier_dates():
     assert scores.choose_half_life(altered, 2003) == pick
 
 
-def test_cli_parses_and_league_without_draws_is_rejected():
+def test_cli_parses_and_high_scoring_league_is_rejected():
     args = cli.parse_args(["scores", "--folds", "2"])
-    assert (args.command, args.folds) == ("scores", 2)
+    assert (args.command, args.folds, args.league) == ("scores", 2, ["epl"])
+    assert cli.parse_args(["scores", "--league", "nhl", "mlb"]).league == ["nhl", "mlb"]
+    with pytest.raises(SystemExit):
+        cli.parse_args(["scores", "--league", "nba"])
     with pytest.raises(ValueError):
         scores.compare(LEAGUES["nba"], simulate(), 1)
+
+
+def no_tie_games(seed=1, seasons=4):
+    """Poisson scores where a tie is settled by one extra goal for a random side, as in overtime."""
+    games = simulate(seasons=seasons, seed=seed)
+    rng = np.random.default_rng(seed)
+    tied = (games["home_score"] == games["away_score"]).to_numpy()
+    home_wins = rng.random(len(games)) < 0.5
+    games.loc[tied & home_wins, "home_score"] += 1
+    games.loc[tied & ~home_wins, "away_score"] += 1
+    return games
+
+
+def test_without_draws_probabilities_are_two_columns_and_ties_follow_scoring_rates():
+    games = no_tie_games()
+    fitted = scores.fit(games, "2005-01-01", 365.0, correction=False)
+    probs = scores.predict(fitted, games.head(20), draws=False)
+    assert probs.shape == (20, 2)
+    assert np.allclose(probs.sum(axis=1), 1)
+    three = scores.predict(fitted, games.head(20))
+    lam_h, lam_a = scores._rates(fitted, games.head(20))
+    expected = three[:, 0] + three[:, 1] * lam_h / (lam_h + lam_a)
+    assert np.allclose(probs[:, 0], expected)
+    # The split favours the side that scores more, so it never gives the home side less than half
+    # of the tie mass when it has the higher rate.
+    stronger = lam_h > lam_a
+    assert np.all(probs[stronger, 0] >= three[stronger, 0] + three[stronger, 1] / 2 - 1e-12)
+
+
+def test_correction_off_keeps_rho_zero_and_gradient_still_matches():
+    games = no_tie_games()
+    assert scores.fit(games, "2005-01-01", 365.0, correction=False).rho == 0.0
+    assert scores.fit(games, "2005-01-01", 365.0, correction=True).rho != 0.0
+    used = games[games["date"] < "2003-01-01"]
+    teams = sorted(TEAMS)
+    h = used["home_team_id"].map(teams.index).to_numpy()
+    a = used["away_team_id"].map(teams.index).to_numpy()
+    args = (
+        h, a, used["home_score"].to_numpy(float), used["away_score"].to_numpy(float),
+        np.zeros(len(used)), np.ones(len(used)), len(teams), False,
+    )  # fmt: skip
+    theta = np.random.default_rng(3).normal(0, 0.1, 3 + 2 * len(teams))
+    _, grad = scores._objective(theta, *args)
+    assert grad[2] == 0.0
+    for i in (0, 1, 5):
+        step = np.zeros_like(theta)
+        step[i] = 1e-6
+        numeric = (
+            scores._objective(theta + step, *args)[0] - scores._objective(theta - step, *args)[0]
+        ) / 2e-6
+        assert numeric == pytest.approx(grad[i], rel=1e-4, abs=1e-6)
+
+
+def test_compare_for_a_league_without_draws_scores_two_class_probabilities():
+    games = no_tie_games(seasons=8)
+    games["season_type"] = "regular"
+    # Eight seasons: three test, one validation, four of history.
+    rows = scores.compare(LEAGUES["nhl"], games, 1, today=date(2010, 1, 1))
+    assert set(rows["model"]) == {"poisson", "elo", "home"}
+    assert (rows["games"] > 0).all()
+    assert np.isfinite(rows["log_loss"]).all()
+    assert rows.loc[rows["model"] == "poisson", "half_life"].notna().all()
+
+
+def test_choose_half_life_without_draws_uses_only_earlier_dates():
+    games = no_tie_games()
+    pick = scores.choose_half_life(games, 2003, draws=False)
+    altered = games.copy()
+    altered.loc[altered["season"] >= 2004, ["home_score", "away_score"]] = 0
+    assert scores.choose_half_life(altered, 2003, draws=False) == pick
 
 
 def test_summarise_lists_every_model():
