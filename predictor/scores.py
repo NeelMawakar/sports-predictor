@@ -278,6 +278,8 @@ def choose_half_life(
 ) -> float:
     """The half-life with the lowest log loss on `validation_season`, fitted on earlier dates."""
     held = known[(known["season"] == validation_season) & (known["status"] == "final")]
+    if not draws:  # the odd tied final is left out, as `rolling` leaves it out of the scored games
+        held = held[held["home_score"] != held["away_score"]]
     start = _season_start(known, validation_season)
     losses = [
         score(

@@ -288,3 +288,15 @@ def test_summarise_lists_every_model():
     ]
     text = scores.summarise(pd.DataFrame(rows))
     assert "dixon-coles" in text and "elo" in text and "365d" in text
+
+
+def test_tied_finals_are_left_out_when_choosing_without_draws():
+    games = no_tie_games()
+    pick = scores.choose_half_life(games, 2003, draws=False)
+    extra = games[games["season"] == 2003].head(5).copy()
+    extra["id"] = [f"tie-{i}" for i in range(5)]
+    extra["home_score"] = extra["away_score"] = 3
+    both = pd.concat([games, extra], ignore_index=True)
+    assert scores.choose_half_life(both, 2003, draws=False) == pick
+    held = both[(both["season"] == 2003) & (both["home_score"] != both["away_score"])]
+    assert set(scores._outcomes(held, draws=False)) <= {0, 1}
