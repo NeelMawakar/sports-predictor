@@ -175,7 +175,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     tune.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     tune.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
     scores = commands.add_parser(
-        "scores", help="Dixon-Coles score model against Elo, Premier League, validation seasons"
+        "scores", help="Poisson score model against Elo on validation seasons (epl, nhl, mlb)"
+    )
+    scores.add_argument(
+        "--league", nargs="+", choices=["epl", "nhl", "mlb"], default=["epl"], help="default: epl"
     )
     scores.add_argument("--raw-dir", type=Path, default=RAW_DIR)
     scores.add_argument("--folds", type=int, default=3, help="seasons to score (default: 3)")
@@ -223,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "scores":
         from predictor.scores import run
 
-        print(run(args.raw_dir, args.folds))
+        print(run(args.raw_dir, args.folds, tuple(args.league)))
     elif args.command == "simulate":
         from predictor import simulate as simulator
 

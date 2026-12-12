@@ -7,6 +7,13 @@ count less: a match's weight halves every `half_life` days before the cutoff. Th
 maximum likelihood with a small ridge on the strengths (which also fixes their overall level),
 using numpy only. The score grid gives the home, draw and away probabilities.
 
+For leagues without draws (the NHL and MLB) final scores never tie, because overtime, shootouts and
+extra innings decide the game. The correction is switched off there (`rho` stays 0, since it was
+made for soccer's low scores), and the probability of a tie after regulation is split between the
+sides in proportion to their scoring rates, as in a race to the next goal. That split is an
+assumption, not something fitted. Basketball and football scores are too large and too regular for
+Poisson, so the model refuses those leagues.
+
 Only matches dated before the cutoff are used, so a prediction never sees a later result. This is
 a report (`predictor scores`), not part of `build` or the app.
 """
@@ -26,6 +33,7 @@ from predictor.evaluate import base_rates, score
 from predictor.leagues import LEAGUES, League
 
 MAX_GOALS = 10  # the score grid runs 0..MAX_GOALS for each side
+GRID_SIZE = {"epl": 10, "nhl": 12, "mlb": 25}  # per league; the dropped mass is tiny at these sizes
 RHO_BOUND = 0.2  # keeps every correction factor positive for realistic goal rates
 RIDGE = 0.01  # per unit of total weight
 HALF_LIVES = (180.0, 365.0, 730.0, 1460.0)  # days; chosen on validation seasons only
@@ -55,11 +63,11 @@ def _correction(hg, ag, lam_h, lam_a, rho):
     return np.where((hg == 1) & (ag == 1), 1 - rho, tau)
 
 
-def _objective(theta, h, a, hg, ag, neutral, w, n):
+def _objective(theta, h, a, hg, ag, neutral, w, n, free_rho=True):
     """Negative weighted log likelihood plus ridge, and its gradient."""
     base, gamma, raw = theta[0], theta[1], theta[2]
     att, dfn = theta[3 : 3 + n], theta[3 + n :]
-    rho = RHO_BOUND * math.tanh(raw)
+    rho = RHO_BOUND * math.tanh(raw) if free_rho else 0.0
     lh = base + gamma * (1 - neutral) + att[h] - dfn[a]
     la = base + att[a] - dfn[h]
     lam_h, lam_a = np.exp(lh), np.exp(la)
@@ -86,7 +94,7 @@ def _objective(theta, h, a, hg, ag, neutral, w, n):
     grad = np.empty_like(theta)
     grad[0] = g_h.sum() + g_a.sum()
     grad[1] = (g_h * (1 - neutral)).sum()
-    grad[2] = (w * d_rho).sum() * RHO_BOUND / math.cosh(raw) ** 2
+    grad[2] = (w * d_rho).sum() * RHO_BOUND / math.cosh(raw) ** 2 if free_rho else 0.0
     grad[3 : 3 + n] = np.bincount(h, g_h, n) + np.bincount(a, g_a, n)
     grad[3 + n :] = -np.bincount(a, g_h, n) - np.bincount(h, g_a, n)
     ridge = RIDGE * w.sum()
@@ -140,8 +148,13 @@ def _days(dates) -> np.ndarray:
     return pd.to_datetime(pd.Series(dates)).to_numpy(dtype="datetime64[D]").astype(np.int64)
 
 
-def fit(games: pd.DataFrame, cutoff: str | date, half_life: float) -> ScoreModel:
-    """Fit on the final games dated strictly before `cutoff` (an ISO date); `half_life` in days."""
+def fit(
+    games: pd.DataFrame, cutoff: str | date, half_life: float, correction: bool = True
+) -> ScoreModel:
+    """Fit on the final games dated strictly before `cutoff` (an ISO date); `half_life` in days.
+
+    `correction=False` fixes the Dixon-Coles `rho` at 0, for sports without soccer's low scores.
+    """
     if half_life <= 0:
         raise ValueError("half_life must be positive")
     cut = str(cutoff)
@@ -161,14 +174,14 @@ def fit(games: pd.DataFrame, cutoff: str | date, half_life: float) -> ScoreModel
     w = w / w.mean()  # the scale of the weights does not matter; keeps the optimiser well scaled
     start = np.zeros(3 + 2 * n)
     start[0] = math.log(max((hg.sum() + ag.sum()) / (2 * len(used)), 0.1))
-    theta = _minimise(lambda t: _objective(t, h, a, hg, ag, neutral, w, n), start)
+    theta = _minimise(lambda t: _objective(t, h, a, hg, ag, neutral, w, n, correction), start)
     return ScoreModel(
         teams=teams,
         attack=theta[3 : 3 + n],
         defence=theta[3 + n :],
         base=float(theta[0]),
         home_advantage=float(theta[1]),
-        rho=RHO_BOUND * math.tanh(theta[2]),
+        rho=RHO_BOUND * math.tanh(theta[2]) if correction else 0.0,
         half_life=half_life,
         games=len(used),
     )
@@ -185,6 +198,16 @@ def _strengths(fitted: ScoreModel, teams: pd.Series) -> tuple[np.ndarray, np.nda
     return attack, defence
 
 
+def _rates(fitted: ScoreModel, games: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Expected goals for the home and away side of each game."""
+    h_att, h_def = _strengths(fitted, games["home_team_id"])
+    a_att, a_def = _strengths(fitted, games["away_team_id"])
+    neutral = games["neutral_site"].to_numpy(dtype=float)
+    lam_h = np.exp(fitted.base + fitted.home_advantage * (1 - neutral) + h_att - a_def)
+    lam_a = np.exp(fitted.base + a_att - h_def)
+    return lam_h, lam_a
+
+
 def score_grids(fitted: ScoreModel, games: pd.DataFrame, max_goals: int = MAX_GOALS) -> np.ndarray:
     """Score probabilities, shape (games, max_goals + 1, max_goals + 1): home goals by away goals.
 
@@ -192,11 +215,7 @@ def score_grids(fitted: ScoreModel, games: pd.DataFrame, max_goals: int = MAX_GO
     with realistic goal rates the dropped mass is tiny. Teams the fit never saw get average
     strength.
     """
-    h_att, h_def = _strengths(fitted, games["home_team_id"])
-    a_att, a_def = _strengths(fitted, games["away_team_id"])
-    neutral = games["neutral_site"].to_numpy(dtype=float)
-    lam_h = np.exp(fitted.base + fitted.home_advantage * (1 - neutral) + h_att - a_def)
-    lam_a = np.exp(fitted.base + a_att - h_def)
+    lam_h, lam_a = _rates(fitted, games)
     goals = np.arange(max_goals + 1)
     log_fact = np.array([math.lgamma(k + 1) for k in goals])
 
@@ -221,28 +240,52 @@ def outcome_probabilities(grids: np.ndarray) -> np.ndarray:
     return np.column_stack([p_home, p_draw, 1 - p_home - p_draw])
 
 
-def predict(fitted: ScoreModel, games: pd.DataFrame) -> np.ndarray:
-    """Home, draw and away probabilities for each game."""
-    return outcome_probabilities(score_grids(fitted, games))
+def predict(
+    fitted: ScoreModel, games: pd.DataFrame, draws: bool = True, max_goals: int = MAX_GOALS
+) -> np.ndarray:
+    """Home, draw and away probabilities for each game; with `draws=False`, home and away only.
+
+    Without draws, the probability of a tie after regulation goes to the home side in proportion
+    to its share of the two scoring rates.
+    """
+    grids = score_grids(fitted, games, max_goals)
+    probs = outcome_probabilities(grids)
+    if draws:
+        return probs
+    lam_h, lam_a = _rates(fitted, games)
+    home = probs[:, 0] + probs[:, 1] * lam_h / (lam_h + lam_a)
+    return np.column_stack([home, 1 - home])
 
 
 def _season_start(games: pd.DataFrame, season: int) -> str:
     return str(games.loc[games["season"] == season, "date"].min())
 
 
-def _outcomes(games: pd.DataFrame) -> np.ndarray:
+def _outcomes(games: pd.DataFrame, draws: bool = True) -> np.ndarray:
+    """0 home win, 1 draw, 2 away win; without draws 0 home win and 1 away win."""
     diff = games["home_score"].to_numpy(dtype=float) - games["away_score"].to_numpy(dtype=float)
+    if not draws:
+        return np.where(diff > 0, 0, 1)
     return np.where(diff > 0, 0, np.where(diff == 0, 1, 2))
 
 
 def choose_half_life(
-    known: pd.DataFrame, validation_season: int, candidates: tuple[float, ...] = HALF_LIVES
+    known: pd.DataFrame,
+    validation_season: int,
+    candidates: tuple[float, ...] = HALF_LIVES,
+    draws: bool = True,
+    max_goals: int = MAX_GOALS,
 ) -> float:
     """The half-life with the lowest log loss on `validation_season`, fitted on earlier dates."""
     held = known[(known["season"] == validation_season) & (known["status"] == "final")]
+    if not draws:  # the odd tied final is left out, as `rolling` leaves it out of the scored games
+        held = held[held["home_score"] != held["away_score"]]
     start = _season_start(known, validation_season)
     losses = [
-        score(predict(fit(known, start, half_life), held), _outcomes(held))["log_loss"]
+        score(
+            predict(fit(known, start, half_life, draws), held, draws, max_goals),
+            _outcomes(held, draws),
+        )["log_loss"]
         for half_life in candidates
     ]
     return candidates[int(np.argmin(losses))]
@@ -257,20 +300,23 @@ def compare(
     the model fitted on the seasons before it, then the model is refitted on everything before
     the scored season. The test split is never touched, since the folds stop before it.
     """
-    if not league.has_draws:
-        raise ValueError("the score model derives draws, so it needs a league with draws")
+    if league.id not in GRID_SIZE:
+        raise ValueError(f"the score model needs a low-scoring league: {', '.join(GRID_SIZE)}")
+    draws, size = league.has_draws, GRID_SIZE[league.id]
     rows = []
     for fold in rolling.make_folds(league, games, folds, today):
         known = games[games["season"] <= fold.season].reset_index(drop=True)
         stop = sorted(known["season"].unique())[-2]
-        half_life = choose_half_life(known, stop)
-        fitted = fit(known, _season_start(known, fold.season), half_life)
+        half_life = choose_half_life(known, stop, draws=draws, max_goals=size)
+        fitted = fit(known, _season_start(known, fold.season), half_life, draws)
         target = known[fold.scored]
         outcomes = fold.outcomes[fold.scored]
         probabilities = {
-            "dixon-coles": predict(fitted, target),
+            "dixon-coles" if draws else "poisson": predict(fitted, target, draws, size),
             "elo": fold.elo[fold.scored],
-            "home": np.tile(base_rates(fold.outcomes[fold.training], 3), (len(target), 1)),
+            "home": np.tile(
+                base_rates(fold.outcomes[fold.training], 3 if draws else 2), (len(target), 1)
+            ),
         }
         for name, probs in probabilities.items():
             rows.append(
@@ -279,7 +325,7 @@ def compare(
                     "season": fold.season,
                     "model": name,
                     "games": len(target),
-                    "half_life": half_life if name == "dixon-coles" else np.nan,
+                    "half_life": half_life if name in ("dixon-coles", "poisson") else np.nan,
                     **score(probs, outcomes),
                 }
             )
@@ -299,10 +345,10 @@ def summarise(results: pd.DataFrame) -> str:
             f"{r['accuracy']:>10.4f}{r['log_loss']:>10.4f}{r['brier']:>9.4f}"
         )
     lines += ["", f"{'mean over seasons':<21}{'accuracy':>16}{'log loss':>10}{'brier':>9}"]
-    for name, part in results.groupby("model", sort=False):
+    for (league, name), part in results.groupby(["league_id", "model"], sort=False):
         lines.append(
-            f"  {name:<19}{part['accuracy'].mean():>16.4f}{part['log_loss'].mean():>10.4f}"
-            f"{part['brier'].mean():>9.4f}"
+            f"  {league + ' ' + name:<19}{part['accuracy'].mean():>16.4f}"
+            f"{part['log_loss'].mean():>10.4f}{part['brier'].mean():>9.4f}"
         )
     lines += [
         "",
@@ -311,7 +357,10 @@ def summarise(results: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
-def run(raw_dir: Path, folds: int = rolling.FOLDS, league_id: str = "epl") -> str:
-    """`predictor scores`: the comparison for the Premier League as a table."""
-    _, games = ingest.load_games(raw_dir, league_id)
-    return summarise(compare(LEAGUES[league_id], games, folds))
+def run(raw_dir: Path, folds: int = rolling.FOLDS, league_ids: tuple[str, ...] = ("epl",)) -> str:
+    """`predictor scores`: the comparison for the named leagues as one table."""
+    results = []
+    for league_id in league_ids:
+        _, games = ingest.load_games(raw_dir, league_id)
+        results.append(compare(LEAGUES[league_id], games, folds))
+    return summarise(pd.concat(results, ignore_index=True))
