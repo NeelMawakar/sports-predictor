@@ -84,3 +84,7 @@ type CalibrationBucket = { low: number; high: number; meanPredicted: number; obs
 ## Web app (`web/`)
 
 Routes: `/:league` games, `/:league/ratings`, `/:league/teams/:team`, `/:league/season` and `/:league/performance`. The season page reads `GET /api/leagues/:id/season` twice: once with no results chosen (the baseline) and once with the chosen ones, and shows the difference in percentage points. Chosen results live in page state only, are not saved, and reset on leaving the page.
+
+## Container
+
+`Dockerfile` has three stages: the web build (Node 24), the server build with production dependencies only, and a `python:3.12-slim` image that holds the `predictor` package, the Node binary, `server/dist` and `web/dist` under `/app`, so the default paths (`data/predictor.db`, `../web/dist`) work unchanged. `docker/entrypoint.sh` runs `serve` by default: if `/app/data/predictor.db` is missing it runs `predictor download` and `predictor build`, then starts the server. `build` re-downloads and rebuilds; anything else is run as given. Data and models live in the `/app/data` volume, never in the image, and the build context excludes `data/`, `models/` and `.git`. The process runs as a non-root user with `HOST=0.0.0.0` so the published port reaches it. `tests/test_container.py` checks the files statically (copied paths exist, paths line up, shell syntax); building the image is not part of CI.
