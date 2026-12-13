@@ -17,6 +17,8 @@ const LABELS: Record<string, string> = {
   away_games_played: "Away side's games played",
   head_to_head: "Recent meetings",
   draw_rate_10: "How often both sides drew lately",
+  home_absent_share: "Home side's regular players missing from its last game",
+  away_absent_share: "Away side's regular players missing from its last game",
   neutral_site: "Neutral venue",
   postseason: "Postseason game",
 };
