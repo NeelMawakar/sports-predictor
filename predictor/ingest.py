@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from predictor import players
+
 TEAM_COLUMNS = ["id", "league_id", "name", "abbreviation"]
 
 
@@ -262,7 +264,13 @@ def load_games(
     if league_id not in _LOADERS:
         raise IngestError(f"Unknown league {league_id!r}")
     load, franchises = _LOADERS[league_id]
-    return _finish(load(Path(raw_dir) / league_id), league_id, franchises, today or date.today())
+    folder = Path(raw_dir) / league_id
+    teams, games = _finish(load(folder), league_id, franchises, today or date.today())
+    if league_id == "nba":
+        box = players.load_minutes(folder)
+        if box is not None:
+            games = games.join(players.absent_shares(games, box, league_id), on="id")
+    return teams, games
 
 
 # Each loader returns one row per game with the columns source_id, season, season_type, date,

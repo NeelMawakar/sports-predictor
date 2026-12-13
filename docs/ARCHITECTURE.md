@@ -18,10 +18,11 @@ Python does all the computing and writes one SQLite file. The server only reads 
 | Module | Interface |
 |---|---|
 | `leagues.py` | `LEAGUES: dict[str, League]` |
-| `sources.py` | `download(raw_dir: Path, leagues: list[str], refresh: bool = False) -> None` |
-| `ingest.py` | `load_games(raw_dir: Path, league_id: str) -> tuple[DataFrame, DataFrame]` returns (teams, games) with exactly the columns of those tables in `schema.sql`, sorted by date then id |
+| `sources.py` | `download(raw_dir: Path, leagues: list[str], refresh: bool = False) -> None`; the NBA also gets one `player_box_YYYY.parquet` per season from 2002 (ESPN player box scores via SportsDataverse, CC BY 4.0) |
+| `ingest.py` | `load_games(raw_dir: Path, league_id: str) -> tuple[DataFrame, DataFrame]` returns (teams, games) with exactly the columns of those tables in `schema.sql`, sorted by date then id. For the NBA, when player files are present, it also carries `home_absent_share` and `away_absent_share` (see `players.py`); `build` drops them before storing games |
+| `players.py` | `load_minutes(folder)` reads the NBA player box files; `absent_shares(games, box, league_id)` gives, per game, each side's share of its last 10 same-season games' minutes held by players with no minutes in its previous game that has player data. A scheduled game after another scheduled game of the same team gets 0, as training never sees that case. Only games on earlier dates are read (a date's games are all read before any is added), a new season or no earlier data gives 0, and scheduled games are valued from the games before them. A proxy for availability, not an injury report: a traded or retired player counts as missing once |
 | `elo.py` | `run_elo(games, has_draws, params) -> EloResult` with pre-game ratings per game and post-game ratings per team |
-| `features.py` | `build_features(games, has_draws) -> DataFrame` with one row per game, indexed by game id |
+| `features.py` | `build_features(games, has_draws) -> DataFrame` with one row per game, indexed by game id; the absent-share columns are added when `games` has them |
 | `split.py` | `assign_splits(games) -> Series` of `train`, `validation`, `test` or `upcoming`, indexed by game id |
 | `model.py` | `train(..., params, weights)` and `predict(...)`, a small Keras network per league with a softmax over home/away or home/draw/away. `NetworkParams` holds hidden layer sizes, L2 strength and a recency half-life in seasons (older training games count less; none by default). |
 | `evaluate.py` | `score(probs, outcomes) -> dict` with accuracy, log_loss and brier, plus `calibration(...)` |

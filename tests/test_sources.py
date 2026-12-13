@@ -25,7 +25,14 @@ def files_in(folder):
 def test_file_lists():
     base = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download"
     nba, nhl = source_files("nba", TODAY), source_files("nhl", TODAY)
-    assert [f.url for f in nba] == [f"{base}/espn_nba_schedules/nba_schedule_master.parquet"]
+    assert nba[0].url == f"{base}/espn_nba_schedules/nba_schedule_master.parquet"
+    assert [f.path for f in nba[1:3]] == [
+        "nba/player_box_2002.parquet",
+        "nba/player_box_2003.parquet",
+    ]
+    assert nba[-1].path == "nba/player_box_2027.parquet" and nba[-1].may_be_missing
+    assert nba[-1].url == f"{base}/espn_nba_player_boxscores/player_box_2027.parquet"
+    assert not any(f.may_be_missing for f in nba[:-1])
     assert [f.path for f in nhl] == [
         "nhl/nhl_schedule_master.parquet",
         "nhl/nhl_schedule_2015.parquet",

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from predictor import explain, ingest, intervals, model, store, tuning
+from predictor import explain, ingest, intervals, model, players, store, tuning
 from predictor.elo import elo_probabilities, run_elo, tune_elo
 from predictor.evaluate import NO_OUTCOME, base_rates, calibration, outcome_classes, score
 from predictor.features import build_features
@@ -124,7 +124,7 @@ def build(raw_dir: Path, db_path: Path, leagues: list[str], today: date | None =
         built[league_id] = {
             "leagues": pd.DataFrame([asdict(LEAGUES[league_id])]),
             "teams": league_teams,
-            "games": league_games,
+            "games": league_games.drop(columns=players.COLUMNS, errors="ignore"),
             "predictions": result.predictions,
             "ratings": result.ratings,
             "metrics": result.metrics,
