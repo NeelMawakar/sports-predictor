@@ -116,3 +116,14 @@ def test_features_carry_the_shares_when_present():
     assert not set(players.COLUMNS) & set(plain.columns)
     both = build_features(games.join(shares(), on="id"), False)
     assert both[players.COLUMNS].equals(shares().loc[games["id"]])
+
+
+def test_only_a_teams_next_scheduled_game_gets_a_value():
+    games = make([(f"2020-01-0{d}", "a", "b") for d in (1, 2, 3, 4)])
+    games["status"] = ["final", "final", "scheduled", "scheduled"]
+    rows = box((1, "home", 1, 30.0), (1, "home", 2, 10.0), (2, "home", 2, 10.0))
+    out = players.absent_shares(games, rows, "nba")
+    # Player 1's 30 of 50 recent minutes are missing from the last game; the game after next
+    # has no known last game, as in training where every game follows a played one.
+    assert out.loc["nba-3", "home_absent_share"] == pytest.approx(30 / 50)
+    assert out.loc["nba-4", "home_absent_share"] == 0.0

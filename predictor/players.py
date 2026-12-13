@@ -40,7 +40,9 @@ def absent_shares(games: pd.DataFrame, box: pd.DataFrame, league_id: str) -> pd.
     same season that have player data; a player counts as absent from the last such game if they
     had no minutes in it. Only games on earlier dates are used, so a game's value cannot depend
     on its own result or lineup, and scheduled games get a value from the games before them.
-    A team with no earlier game this season, or none with player data, gets 0.
+    A team with no earlier game this season, or none with player data, gets 0, and so does a
+    scheduled game whose team has an earlier scheduled game (only the next game has a known
+    last game).
     """
     ordered = games.sort_values(["date", "id"])
     source = ordered["id"].str.removeprefix(f"{league_id}-")
@@ -62,6 +64,13 @@ def absent_shares(games: pd.DataFrame, box: pd.DataFrame, league_id: str) -> pd.
 
     history: dict[str, deque[dict[object, float]]] = defaultdict(lambda: deque(maxlen=RECENT_GAMES))
     seasons: dict[str, int] = {}
+    # Teams whose latest game so far is a scheduled one: the next game's last game is unknown.
+    unplayed: set[str] = set()
+    scheduled = (
+        (ordered["status"] == "scheduled").tolist()
+        if "status" in ordered
+        else [False] * len(ordered)
+    )
     ids = ordered["id"].tolist()
     rows: dict[str, tuple[float, float]] = {}
     keys = list(
@@ -79,13 +88,19 @@ def absent_shares(games: pd.DataFrame, box: pd.DataFrame, league_id: str) -> pd.
         # All of a date's rows are read before any of its games are added.
         for i in indexes:
             _, home, away, season = keys[i]
+            # Training only ever sees a team's actual previous game, so a game after an unplayed
+            # one gets the neutral 0 rather than a lineup from several games back.
             rows[ids[i]] = (
-                _share(history[home], seasons.get(home), season),
-                _share(history[away], seasons.get(away), season),
+                0.0 if home in unplayed else _share(history[home], seasons.get(home), season),
+                0.0 if away in unplayed else _share(history[away], seasons.get(away), season),
             )
         for i in indexes:
             game_id, home, away, season = keys[i]
             for team in (home, away):
+                if scheduled[i]:
+                    unplayed.add(team)
+                    continue
+                unplayed.discard(team)
                 lineup = lineups.get(game_id, {}).get(team)
                 if lineup:
                     if seasons.get(team) != season:
