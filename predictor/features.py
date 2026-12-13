@@ -10,6 +10,7 @@ from itertools import groupby, islice
 import numpy as np
 import pandas as pd
 
+from predictor import players
 from predictor.elo import DEFAULT_PARAMS, EloParams, run_elo
 
 MAX_REST_DAYS = 14  # long enough to show an NFL bye week
@@ -89,7 +90,8 @@ def build_features(
 ) -> pd.DataFrame:
     """One row of floats per game, scheduled ones included, indexed by game id in the given order.
 
-    Differences are home minus away. `draw_rate_10` is only there in leagues with draws.
+    Differences are home minus away. `draw_rate_10` is only there in leagues with draws, and the
+    absent-share columns only when the games carry them (see `predictor.players`).
     """
     ordered = games.sort_values(["date", "id"])
     home_ids, away_ids = ordered["home_team_id"].tolist(), ordered["away_team_id"].tolist()
@@ -149,4 +151,8 @@ def build_features(
     features.insert(0, "elo_diff", run_elo(games, has_draws, elo_params).pregame["diff"])
     features["neutral_site"] = games["neutral_site"].to_numpy(dtype=float)
     features["postseason"] = (games["season_type"] == "postseason").to_numpy(dtype=float)
+    # Only the NBA has them, and only when its player files were downloaded.
+    for column in players.COLUMNS:
+        if column in games:
+            features[column] = games[column].to_numpy(dtype=float)
     return features if has_draws else features.drop(columns="draw_rate_10")

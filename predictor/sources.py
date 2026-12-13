@@ -16,6 +16,7 @@ OPENFOOTBALL = "https://raw.githubusercontent.com/openfootball/football.json/mas
 
 FIRST_MLB_SEASON = 1997
 FIRST_EPL_SEASON = 2010  # start year
+FIRST_NBA_PLAYER_SEASON = 2002  # seasons are named by the year they end
 # NHL seasons are named by the year they end. The combined file has every season but 2014-15
 # and stops after 2025-26, so yearly files fill in those gaps.
 NHL_SEASON_MISSING_FROM_MASTER = 2015
@@ -41,7 +42,18 @@ def source_files(league_id: str, today: date) -> list[SourceFile]:
     """List the files a league is built from."""
     if league_id == "nba":
         name = "nba_schedule_master.parquet"
-        return [SourceFile(f"nba/{name}", f"{SPORTSDATAVERSE}/espn_nba_schedules/{name}")]
+        newest = today.year + 1 if today.month >= 7 else today.year
+        return [
+            SourceFile(f"nba/{name}", f"{SPORTSDATAVERSE}/espn_nba_schedules/{name}"),
+            *(
+                SourceFile(
+                    f"nba/player_box_{year}.parquet",
+                    f"{SPORTSDATAVERSE}/espn_nba_player_boxscores/player_box_{year}.parquet",
+                    may_be_missing=year == newest,
+                )
+                for year in range(FIRST_NBA_PLAYER_SEASON, newest + 1)
+            ),
+        ]
     if league_id == "nhl":
         name = "nhl_schedule_master.parquet"
         newest = today.year + 1 if today.month >= 7 else today.year

@@ -439,3 +439,24 @@ def test_epl_unknown_team_and_format_are_errors(tmp_path):
     (tmp_path / "epl" / "2020-21.json").write_text("{}", encoding="utf-8")
     with pytest.raises(IngestError, match="unexpected format"):
         load_games(tmp_path, "epl")
+
+
+def test_nba_games_carry_absent_shares_only_with_player_files(tmp_path):
+    rows = [
+        nba(1, game_date=date(2026, 11, 1)),
+        nba(2, game_date=date(2026, 11, 3)),
+        nba_scheduled(3, date(2026, 12, 8)),
+    ]
+    _, games = load_nba(tmp_path, *rows)
+    assert "home_absent_share" not in games.columns
+
+    def line(game, side, player, minutes):
+        return {"game_id": game, "home_away": side, "athlete_id": player, "minutes": minutes}
+
+    box = [line(1, "home", 7, 30.0), line(1, "home", 8, 10.0), line(2, "home", 8, 20.0)]
+    pd.DataFrame(box).to_parquet(tmp_path / "nba" / "player_box_2027.parquet")
+    _, games = load_games(tmp_path, "nba", TODAY)
+    shares = games.set_index("id")["home_absent_share"]
+    # Player 7 played game 1 but not game 2, so the scheduled game sees 30 of 60 minutes missing.
+    assert shares.to_dict() == {"nba-1": 0.0, "nba-2": 0.0, "nba-3": 0.5}
+    assert games["away_absent_share"].eq(0.0).all()
